@@ -4,6 +4,12 @@ import {
   towardOriginalBalancePercent,
 } from '@/utils/loanCountdown'
 
+function keyToDate(key) {
+  const [year, month, day] = String(key || '').split('-').map(Number)
+  if (!year || !month || !day) return null
+  return new Date(year, month - 1, day)
+}
+
 function paycheckMonth(key) {
   return String(key || '').slice(0, 7)
 }
@@ -98,7 +104,25 @@ export function simulateBudgetLoanCountdown(loansInput, paychecks) {
   })
 
   const remainingDebt = roundMoney(bals.reduce((sum, b) => sum + Math.max(0, b), 0))
+
+  // Bars for LoanPayoffGantt: first to last paycheck that touched each loan.
+  const bars = results
+    .map((row) => {
+      const first = keyToDate(row.schedule[0]?.key)
+      const last = keyToDate(row.schedule[row.schedule.length - 1]?.key)
+      if (!first || !last) return null
+      return {
+        id: row.id,
+        title: row.paidOffLabel ? row.name : `${row.name} (not paid off)`,
+        start: first,
+        end: last,
+        monthsLeft: Math.round((row.schedule.length / 2) * 10) / 10,
+      }
+    })
+    .filter(Boolean)
+
   return {
+    bars,
     results,
     totalStart,
     remainingDebt,

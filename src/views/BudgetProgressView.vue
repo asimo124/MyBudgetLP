@@ -4,6 +4,7 @@ import api from '@/api/client'
 import { scrollToElement } from '@/utils/scrollToElement'
 import { simulateBudgetLoanCountdown } from '@/utils/budgetLoanCountdown'
 import { formatMoney } from '@/utils/loanCountdown'
+import LoanPayoffGantt from '@/components/LoanPayoffGantt.vue'
 
 
 const defaultBalanceFirst = 6584
@@ -1063,5 +1064,11 @@ onMounted(() => {
         </div>
       </template>
     </div>
+
+    <LoanPayoffGantt
+      v-if="loanCountdown.bars.length"
+      :bars="loanCountdown.bars"
+      caption="Same countdown as above, using the paychecks loaded on this page. Loans not paid off end at the last loaded paycheck."
+    />
   </div>
 </template>
