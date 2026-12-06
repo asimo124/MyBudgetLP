@@ -265,19 +265,22 @@ function formatPaycheckLabel(key) {
   })
 }
 
-function yearFromPaycheckKey(key) {
+// How far ahead the Cutoff Paycheck Date dropdown reaches (1 year 6 months).
+const CUTOFF_MONTHS_AHEAD = 18
+
+function cutoffEndFromPaycheckKey(key) {
   const [year, month, day] = String(key).split('-').map(Number)
   if (!year || !month || !day) return ''
-  return toPaycheckKey(new Date(year + 1, month - 1, day))
+  return toPaycheckKey(new Date(year, month - 1 + CUTOFF_MONTHS_AHEAD, day))
 }
 
 const cutoffPaycheckOptions = computed(() => {
   const currentKey = toPaycheckKey(new Date())
   const startKey = nextPaycheckKey(currentKey)
-  const endKey = yearFromPaycheckKey(currentKey)
+  const endKey = cutoffEndFromPaycheckKey(currentKey)
   const options = []
   let key = startKey
-  while (key && key <= endKey && options.length < 26) {
+  while (key && key <= endKey && options.length < CUTOFF_MONTHS_AHEAD * 2) {
     options.push({
       value: key,
       label: formatPaycheckLabel(key),
