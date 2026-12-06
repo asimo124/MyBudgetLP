@@ -182,9 +182,26 @@ function saveDeductValue2() {
   localStorage.setItem('deductValue2', String(deductValue2.value))
 }
 
-function initializeBalance() {
-  const date2 = parseInt(payDate.value.getDate(), 10)
-  if (date2 >= 15) {
+// The paycheck (1st or 15th) the next request will load. The API moves one
+// paycheck from pay_date when prev/next is set (BillDateHelper::loadBillDates).
+function targetPaycheckStart(action = '') {
+  const d = payDate.value
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() < 15 ? 1 : 15)
+  const y = start.getFullYear()
+  const m = start.getMonth()
+  if (action === 'next') {
+    return start.getDate() === 1 ? new Date(y, m, 15) : new Date(y, m + 1, 1)
+  }
+  if (action === 'prev') {
+    return start.getDate() === 15 ? new Date(y, m, 1) : new Date(y, m - 1, 15)
+  }
+  return start
+}
+
+// Pick the starting balance by the paycheck being loaded — 1st paycheck uses the
+// 1st balance, 15th uses the 15th — the same rule the bills220 calendar uses.
+function initializeBalance(action = '') {
+  if (targetPaycheckStart(action).getDate() === 1) {
     initBalance.value = parseFloat(initBalanceFirst.value) || defaultBalanceFirst
   } else {
     initBalance.value = parseFloat(initBalanceFifteenth.value) || defaultBalanceFifteenth
@@ -208,7 +225,7 @@ function saveInitBalanceFirst() {
   initBalanceFirst.value = value
   localStorage.setItem('initBalanceFirst', String(value))
   initializeBalance()
-  if (parseInt(payDate.value.getDate(), 10) >= 15) {
+  if (targetPaycheckStart().getDate() === 1) {
     getExpenseDays()
   }
 }
@@ -219,7 +236,7 @@ function saveInitBalanceFifteenth() {
   initBalanceFifteenth.value = value
   localStorage.setItem('initBalanceFifteenth', String(value))
   initializeBalance()
-  if (parseInt(payDate.value.getDate(), 10) < 15) {
+  if (targetPaycheckStart().getDate() === 15) {
     getExpenseDays()
   }
 }
@@ -239,7 +256,7 @@ async function loadPage(action) {
     year: 'numeric',
   })
   dateValue.value = `${payDate.value.getMonth() + 1}/${payDate.value.getDate()}`
-  initializeBalance()
+  initializeBalance(action)
   await getExpenseDays()
 }
 
