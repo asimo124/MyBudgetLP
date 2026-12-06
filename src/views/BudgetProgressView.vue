@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api/client'
 import { scrollToElement } from '@/utils/scrollToElement'
+import { simulateBudgetLoanCountdown } from '@/utils/budgetLoanCountdown'
+import { formatMoney } from '@/utils/loanCountdown'
 
 
 const defaultBalanceFirst = 6584
@@ -11,6 +13,11 @@ const daysCount = ref(0)
 const sumItems = ref([])
 const spaItems = ref([])
 const dateItems = ref([])
+// Full YYYY-MM-DD paycheck key for each sum item (dateItems is only M/D).
+const paycheckKeys = ref([])
+const cuLoans = ref([])
+const cuLoansLoading = ref(false)
+const cuLoansError = ref('')
 const testMode = ref(false)
 const nextDate = ref(0)
 const prevDate = ref(0)
@@ -100,6 +107,36 @@ const averageRows = computed(() => {
   })
   return rows
 })
+
+const loanCountdown = computed(() =>
+  simulateBudgetLoanCountdown(
+    cuLoans.value,
+    sumItems.value.map((amount, index) => {
+      const key = paycheckKeys.value[index] || ''
+      return {
+        key,
+        label: key ? formatPaycheckLabel(key) : dateItems.value[index] || '',
+        amount: parseFloat(amount) || 0,
+      }
+    })
+  )
+)
+
+async function loadCuLoans() {
+  cuLoansLoading.value = true
+  cuLoansError.value = ''
+  try {
+    const { data } = await api.get('/api/credit_utilization/list.php', {
+      params: { sort: 'milestone_order', sort_dir: 'ASC', increase_credit_limit_by: 0 },
+    })
+    cuLoans.value = data.loans || []
+  } catch (err) {
+    cuLoansError.value = err.response?.data?.message || 'Failed to load loans from Credit Utilization.'
+    cuLoans.value = []
+  } finally {
+    cuLoansLoading.value = false
+  }
+}
 
 // Credit Utilization takes the cutoff as a whole dollar amount.
 function scrollToCreditUtilButton() {
@@ -307,6 +344,7 @@ async function fillToCutoff() {
   fillingToCutoff.value = true
   sumItems.value = []
   dateItems.value = []
+  paycheckKeys.value = []
   spaItems.value = []
   calcFinalSums()
 
@@ -355,6 +393,7 @@ function addSumItem() {
   const amount = parseFloat(day40.value) || 0
   sumItems.value.push(amount)
   dateItems.value.push(dateValue.value)
+  paycheckKeys.value.push(toPaycheckKey(payDate.value))
   spaItems.value.push(0)
   calcFinalSums()
 }
@@ -362,6 +401,7 @@ function addSumItem() {
 function removeSumItem(index) {
   sumItems.value.splice(index, 1)
   dateItems.value.splice(index, 1)
+  paycheckKeys.value.splice(index, 1)
   spaItems.value.splice(index, 1)
   calcFinalSums()
 }
@@ -562,6 +602,7 @@ onMounted(() => {
 
   initializeBalance()
   loadPage('')
+  loadCuLoans()
 })
 </script>
 
@@ -915,6 +956,109 @@ onMounted(() => {
           class="mt-4 overflow-x-auto rounded bg-gray-50 p-3 text-xs dark:bg-gray-900"
         >{{ finalAvgMonthSplitText }}</pre>
       </div>
+    </div>
+
+    <div
+      id="budget-progress-loan-countdown"
+      class="space-y-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5 dark:border-neutral-600 dark:bg-dark-2"
+    >
+      <div>
+        <h3 class="text-lg font-semibold text-neutral-900 dark:text-white">Loan Payoff Countdown</h3>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          Puts every paycheck's disposable above toward the Credit Utilization loans, in milestone
+          order. Each month a loan's balance also drops by its amount to principal. When a loan is paid
+          off, half its minimum payment is added to each later paycheck.
+        </p>
+      </div>
+
+      <p v-if="cuLoansLoading" class="text-sm text-neutral-500">Loading loans…</p>
+      <div
+        v-else-if="cuLoansError"
+        class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200"
+      >
+        {{ cuLoansError }}
+      </div>
+      <p v-else-if="!loanCountdown.results.length" class="text-sm text-neutral-500">
+        No Credit Utilization loans with debt owed greater than 0.
+      </p>
+      <p v-else-if="!sumItems.length" class="text-sm text-neutral-500">
+        Add paychecks above (or pick a cutoff date and press Submit) to run the countdown.
+      </p>
+
+      <template v-else>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-xl bg-neutral-50 p-3 dark:bg-dark-3">
+            <div class="text-xs text-neutral-500">Starting debt</div>
+            <div class="text-lg font-semibold">${{ formatMoney(loanCountdown.totalStart) }}</div>
+          </div>
+          <div class="rounded-xl bg-neutral-50 p-3 dark:bg-dark-3">
+            <div class="text-xs text-neutral-500">Left after last paycheck</div>
+            <div class="text-lg font-semibold">${{ formatMoney(loanCountdown.remainingDebt) }}</div>
+          </div>
+          <div class="rounded-xl bg-neutral-50 p-3 dark:bg-dark-3">
+            <div class="text-xs text-neutral-500">Loans paid off</div>
+            <div class="text-lg font-semibold">
+              {{ loanCountdown.paidOffCount }} / {{ loanCountdown.results.length }}
+            </div>
+          </div>
+          <div class="rounded-xl bg-neutral-50 p-3 dark:bg-dark-3">
+            <div class="text-xs text-neutral-500">Freed min pmts / paycheck</div>
+            <div class="text-lg font-semibold">${{ formatMoney(loanCountdown.freedPerPaycheck) }}</div>
+          </div>
+        </div>
+
+        <div v-for="row in loanCountdown.results" :key="'bp-loan-' + row.id" class="space-y-2">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h4 class="text-base font-semibold text-neutral-900 dark:text-white">{{ row.name }}</h4>
+            <span class="text-sm text-neutral-500 dark:text-neutral-400">
+              Start ${{ formatMoney(row.startingBalance) }} · Min pmt ${{ formatMoney(row.minPayment) }}
+              ·
+              <strong v-if="row.paidOffLabel" class="text-success-700 dark:text-success-300">
+                Paid off {{ row.paidOffLabel }}
+              </strong>
+              <strong v-else>${{ formatMoney(row.endingBalance) }} left</strong>
+            </span>
+          </div>
+          <div
+            v-if="row.schedule.length"
+            class="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-600"
+          >
+            <table class="min-w-full text-left text-sm">
+              <thead class="bg-neutral-50 text-neutral-600 dark:bg-dark-3 dark:text-neutral-300">
+                <tr>
+                  <th class="px-3 py-2 font-medium">Date</th>
+                  <th class="px-3 py-2 font-medium">Paycheck</th>
+                  <th class="px-3 py-2 font-medium">Freed Min Pmts</th>
+                  <th class="px-3 py-2 font-medium">Applied</th>
+                  <th class="px-3 py-2 font-medium">Running Total</th>
+                  <th class="px-3 py-2 font-medium">Toward Original</th>
+                  <th class="px-3 py-2 font-medium">All Debt</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(item, idx) in row.schedule"
+                  :key="row.id + '-' + idx"
+                  class="border-t border-neutral-100 dark:border-neutral-700"
+                >
+                  <td class="px-3 py-2 text-neutral-600 dark:text-neutral-300">{{ item.dateLabel }}</td>
+                  <td class="px-3 py-2">${{ formatMoney(item.paycheckAmount) }}</td>
+                  <td class="px-3 py-2">${{ formatMoney(item.freedMinPayments) }}</td>
+                  <td class="px-3 py-2">${{ formatMoney(item.applied) }}</td>
+                  <td class="px-3 py-2 font-medium">${{ formatMoney(item.runningTotal) }}</td>
+                  <td class="px-3 py-2">
+                    {{ item.towardOriginalPercent == null ? '' : `${item.towardOriginalPercent}%` }}
+                  </td>
+                  <td class="px-3 py-2">{{ item.allDebtPercent }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else class="text-sm text-neutral-500">
+            {{ row.paidOffLabel ? 'Paid off by its monthly minimum payment.' : 'No paychecks reached this loan yet.' }}
+          </p>
+        </div>
+      </template>
     </div>
   </div>
 </template>
