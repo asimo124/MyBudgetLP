@@ -155,8 +155,10 @@ async function saveEdit() {
 const showLegend = ref(false)
 
 const legendRows = computed(() =>
-  [...props.reminders].sort((a, b) =>
-    String(a.task_name).localeCompare(String(b.task_name), undefined, { sensitivity: 'base' })
+  [...props.reminders].sort(
+    (a, b) =>
+      Number(a.frequency_days) - Number(b.frequency_days) ||
+      String(a.task_name).localeCompare(String(b.task_name), undefined, { sensitivity: 'base' })
   )
 )
 
