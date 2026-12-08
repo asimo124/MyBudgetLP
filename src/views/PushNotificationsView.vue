@@ -22,8 +22,31 @@ const SORT_OPTIONS = [
   { value: 'duration', label: 'Duration' },
   { value: 'last_confirmed', label: 'Last Confirmed' },
 ]
-const sortBy = ref('name')
-const sortDir = ref('asc')
+const SORT_STORAGE_KEY = 'mybudget_push_notifications_sort'
+
+function loadSavedSort() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY) || '{}')
+    return {
+      by: SORT_OPTIONS.some((o) => o.value === saved.by) ? saved.by : 'name',
+      dir: saved.dir === 'desc' ? 'desc' : 'asc',
+    }
+  } catch {
+    return { by: 'name', dir: 'asc' }
+  }
+}
+
+const savedSort = loadSavedSort()
+const sortBy = ref(savedSort.by)
+const sortDir = ref(savedSort.dir)
+
+watch([sortBy, sortDir], ([by, dir]) => {
+  try {
+    localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify({ by, dir }))
+  } catch {
+    // iOS private browsing can throw
+  }
+})
 
 const byName = (a, b) =>
   String(a.task_name).localeCompare(String(b.task_name), undefined, { sensitivity: 'base' })
