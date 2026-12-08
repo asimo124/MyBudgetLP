@@ -150,6 +150,20 @@ async function saveEdit() {
   }
 }
 
+/* ---------- legend ---------- */
+
+const showLegend = ref(false)
+
+const legendRows = computed(() =>
+  [...props.reminders].sort((a, b) =>
+    String(a.task_name).localeCompare(String(b.task_name), undefined, { sensitivity: 'base' })
+  )
+)
+
+function daysLabel(n) {
+  return `${n} ${Number(n) === 1 ? 'day' : 'days'}`
+}
+
 /* ---------- search ---------- */
 
 const showSearchModal = ref(false)
@@ -225,6 +239,13 @@ onMounted(() => scrollTo('[data-today="true"]'))
         @click="goToday"
       >
         Today
+      </button>
+      <button
+        type="button"
+        class="btn bg-gray-200 text-gray-800 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200"
+        @click="showLegend = true"
+      >
+        Legend
       </button>
       <span class="ml-auto text-xs text-gray-500 dark:text-gray-400">{{ rangeLabel }}</span>
     </div>
@@ -468,6 +489,54 @@ onMounted(() => scrollTo('[data-today="true"]'))
             @click="saveEdit"
           >
             Save
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legend modal -->
+    <div
+      v-if="showLegend"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="showLegend = false"
+    >
+      <div class="flex max-h-full w-full max-w-md flex-col rounded-lg bg-white shadow-xl dark:bg-gray-800">
+        <div class="border-b border-gray-200 px-6 py-4 dark:border-gray-700">
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Legend</h3>
+        </div>
+        <div class="overflow-y-auto px-6 py-4">
+          <p v-if="!legendRows.length" class="text-sm italic text-gray-500">No push notifications yet.</p>
+          <table v-else class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs uppercase text-gray-500 dark:text-gray-400">
+                <th class="pb-2 font-medium">Push notification</th>
+                <th class="pb-2 text-right font-medium">Every</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+              <tr v-for="reminder in legendRows" :key="reminder.id">
+                <td class="py-2 pr-3">
+                  <span
+                    class="inline-block rounded px-1.5 py-0.5 text-xs font-bold"
+                    :style="badgeStyle(colorForId(reminder.id))"
+                  >
+                    {{ reminder.task_name }}
+                  </span>
+                </td>
+                <td class="whitespace-nowrap py-2 text-right text-gray-700 dark:text-gray-300">
+                  {{ daysLabel(reminder.frequency_days) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex justify-end border-t border-gray-200 px-6 py-4 dark:border-gray-700">
+          <button
+            type="button"
+            class="btn bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+            @click="showLegend = false"
+          >
+            Close
           </button>
         </div>
       </div>
