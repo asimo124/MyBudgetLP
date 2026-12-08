@@ -298,17 +298,28 @@ onMounted(() => scrollTo('[data-today="true"]'))
                 {{ WEEKDAY_SHORT[day.day_of_week] }} {{ day.day_of_month }}
               </span>
             </div>
-            <button
-              v-for="reminder in day.items"
-              :key="reminder.id"
-              type="button"
-              class="mb-1 block w-full break-words rounded px-1.5 py-0.5 text-left text-[0.7rem] font-bold leading-tight hover:opacity-80 [overflow-wrap:anywhere]"
-              :style="badgeStyle(colorForId(reminder.id))"
-              :title="`Edit ${reminder.task_name}`"
-              @click.stop="openEdit(reminder)"
-            >
-              {{ reminder.task_name }}
-            </button>
+            <div v-for="reminder in day.items" :key="reminder.id" class="group relative mb-1">
+              <button
+                type="button"
+                class="block w-full break-words rounded px-1.5 py-0.5 text-left text-[0.7rem] font-bold leading-tight hover:opacity-80 [overflow-wrap:anywhere]"
+                :style="badgeStyle(colorForId(reminder.id))"
+                :aria-label="`Edit ${reminder.task_name}, every ${reminder.frequency_days} days`"
+                @click.stop="openEdit(reminder)"
+              >
+                {{ reminder.task_name }}
+              </button>
+              <!-- Hover popover: how often this reminder repeats -->
+              <div
+                role="tooltip"
+                class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs font-medium text-white shadow-lg group-hover:block group-focus-within:block dark:bg-gray-700"
+              >
+                Every {{ reminder.frequency_days }} {{ reminder.frequency_days === 1 ? 'day' : 'days' }}
+                <span
+                  class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"
+                  aria-hidden="true"
+                ></span>
+              </div>
+            </div>
           </div>
           <!-- Phone layout: blank cell after Saturday keeps Sun–Wed / Thu–Sat rows aligned -->
           <div v-if="day.day_of_week === 6" class="md:hidden" aria-hidden="true"></div>
