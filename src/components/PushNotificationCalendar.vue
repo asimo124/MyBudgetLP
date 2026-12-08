@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '@/api/client'
 import { scrollToElement, waitForLayout } from '@/utils/scrollToElement'
 import { DAYS_BACK_STEP, WEEKDAY_SHORT, badgeStyle, formatLongDate, relativeDays, todayYmd } from '@/utils/lastTime'
@@ -162,6 +162,32 @@ const legendRows = computed(() =>
   )
 )
 
+/* ---------- jump to a reminder's day ---------- */
+
+const FLASH_MS = 4000
+const flash = ref(null) // { date, id }
+let flashTimer = null
+
+async function jumpTo(reminder) {
+  const date = reminderDate(reminder)
+  if (!date) return
+  daysBack.value = daysBackFor(date, today.value)
+  // Clear first so clicking the same one again restarts the animation.
+  flash.value = null
+  clearTimeout(flashTimer)
+  await nextTick()
+  flash.value = { date, id: reminder.id }
+  flashTimer = setTimeout(() => (flash.value = null), FLASH_MS)
+  scrollTo(`[data-date="${date}"]`)
+}
+
+function jumpFromLegend(reminder) {
+  showLegend.value = false
+  jumpTo(reminder)
+}
+
+onBeforeUnmount(() => clearTimeout(flashTimer))
+
 function daysLabel(n) {
   return `${n} ${Number(n) === 1 ? 'day' : 'days'}`
 }
@@ -308,6 +334,7 @@ onMounted(() => scrollTo('[data-today="true"]'))
               day.day_of_week <= 3
                 ? 'bg-orange-50 md:bg-white dark:bg-gray-900 md:dark:bg-gray-900'
                 : 'bg-yellow-50 md:bg-white dark:bg-gray-900 md:dark:bg-gray-900',
+              { 'pnc-flash-day': flash?.date === day.date },
             ]"
             :aria-label="`Set a push notification on ${formatLongDate(day.date)}`"
             @click="openMove(day.date)"
@@ -325,6 +352,7 @@ onMounted(() => scrollTo('[data-today="true"]'))
               <button
                 type="button"
                 class="block w-full break-words rounded px-1.5 py-0.5 text-left text-[0.7rem] font-bold leading-tight hover:opacity-80 [overflow-wrap:anywhere]"
+                :class="{ 'pnc-flash-badge': flash?.date === day.date && flash?.id === reminder.id }"
                 :style="badgeStyle(colorForId(reminder.id))"
                 :aria-label="`Edit ${reminder.task_name}, every ${reminder.frequency_days} days`"
                 @click.stop="openEdit(reminder)"
@@ -516,14 +544,22 @@ onMounted(() => scrollTo('[data-today="true"]'))
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-              <tr v-for="reminder in legendRows" :key="reminder.id">
+              <tr
+                v-for="reminder in legendRows"
+                :key="reminder.id"
+                class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                :title="reminderDate(reminder) ? `Show on ${formatLongDate(reminderDate(reminder))}` : 'No date yet'"
+                @click="jumpFromLegend(reminder)"
+              >
                 <td class="py-2 pr-3">
-                  <span
-                    class="inline-block rounded px-1.5 py-0.5 text-xs font-bold"
+                  <button
+                    type="button"
+                    class="inline-block rounded px-1.5 py-0.5 text-left text-xs font-bold hover:opacity-80"
                     :style="badgeStyle(colorForId(reminder.id))"
+                    @click.stop="jumpFromLegend(reminder)"
                   >
                     {{ reminder.task_name }}
-                  </span>
+                  </button>
                 </td>
                 <td class="whitespace-nowrap py-2 text-right text-gray-700 dark:text-gray-300">
                   {{ daysLabel(reminder.frequency_days) }}
@@ -584,3 +620,51 @@ onMounted(() => scrollTo('[data-today="true"]'))
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Day jumped to from the Legend: pulsing amber ring that fades out. */
+.pnc-flash-day {
+  position: relative;
+  z-index: 10;
+  animation: pnc-flash-day 1s ease-in-out 4;
+}
+
+@keyframes pnc-flash-day {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+    border-color: rgb(245, 158, 11);
+    background-color: rgba(254, 243, 199, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.55);
+    border-color: rgb(217, 119, 6);
+    background-color: rgba(253, 230, 138, 0.9);
+  }
+}
+
+/* The push notification itself bounces so it stands out within the day. */
+.pnc-flash-badge {
+  animation: pnc-flash-badge 1s ease-in-out 4;
+}
+
+@keyframes pnc-flash-badge {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: none;
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgb(245, 158, 11);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pnc-flash-day,
+  .pnc-flash-badge {
+    animation: none;
+    box-shadow: 0 0 0 3px rgb(245, 158, 11);
+  }
+}
+</style>
