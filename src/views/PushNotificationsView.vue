@@ -1,8 +1,9 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api/client'
 import PushNotificationCalendar from '@/components/PushNotificationCalendar.vue'
+import { reminderDate } from '@/utils/pushNotificationCalendar'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,6 +14,36 @@ const loading = ref(false)
 const mainMsg = ref('')
 const mainError = ref('')
 const reminders = ref([])
+
+/* ---------- sorting (Push Notifications sub-tab) ---------- */
+
+const SORT_OPTIONS = [
+  { value: 'name', label: 'Name' },
+  { value: 'duration', label: 'Duration' },
+  { value: 'last_confirmed', label: 'Last Confirmed' },
+]
+const sortBy = ref('name')
+const sortDir = ref('asc')
+
+const byName = (a, b) =>
+  String(a.task_name).localeCompare(String(b.task_name), undefined, { sensitivity: 'base' })
+
+const sortedReminders = computed(() => {
+  const dir = sortDir.value === 'desc' ? -1 : 1
+  return [...reminders.value].sort((a, b) => {
+    if (sortBy.value === 'duration') {
+      return dir * (Number(a.frequency_days) - Number(b.frequency_days)) || byName(a, b)
+    }
+    if (sortBy.value === 'last_confirmed') {
+      // Falls back to created_at when last_confirmed is empty; undated rows always go last.
+      const da = reminderDate(a)
+      const db = reminderDate(b)
+      if (!da || !db) return (!da) - (!db) || byName(a, b)
+      return dir * da.localeCompare(db) || byName(a, b)
+    }
+    return dir * byName(a, b)
+  })
+})
 const schedules = ref([])
 
 const showDeleteReminder = ref(false)
@@ -331,13 +362,30 @@ onMounted(() => {
 
       <!-- Notifications tab -->
       <div v-show="activeTab === 'notifications'" class="space-y-4">
-        <button
-          type="button"
-          class="btn bg-primary-500 text-white hover:bg-primary-600"
-          @click="router.push({ name: 'push-notifications-create' })"
-        >
-          Create Reminder
-        </button>
+        <div class="flex flex-wrap items-end gap-3">
+          <button
+            type="button"
+            class="btn bg-primary-500 text-white hover:bg-primary-600"
+            @click="router.push({ name: 'push-notifications-create' })"
+          >
+            Create Reminder
+          </button>
+          <div class="ml-auto flex flex-wrap items-end gap-3">
+            <div>
+              <label class="mb-1 block text-xs text-gray-600 dark:text-gray-400" for="pn-sort-by">Sort by</label>
+              <select id="pn-sort-by" v-model="sortBy" class="form-input min-w-[10rem]">
+                <option v-for="opt in SORT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-gray-600 dark:text-gray-400" for="pn-sort-dir">Direction</label>
+              <select id="pn-sort-dir" v-model="sortDir" class="form-input min-w-[9rem]">
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+              </select>
+            </div>
+          </div>
+        </div>
 
         <div class="card overflow-hidden">
           <div class="overflow-x-auto">
@@ -355,7 +403,7 @@ onMounted(() => {
                 <tr v-if="!loading && !reminders.length">
                   <td colspan="5" class="px-3 py-6 text-center text-sm text-gray-500">No reminders yet.</td>
                 </tr>
-                <tr v-for="reminder in reminders" :key="reminder.id">
+                <tr v-for="reminder in sortedReminders" :key="reminder.id">
                   <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">
                     {{ reminder.task_name }}
                   </td>
