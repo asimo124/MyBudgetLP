@@ -2,10 +2,12 @@
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api/client'
+import PushNotificationCalendar from '@/components/PushNotificationCalendar.vue'
 
 const route = useRoute()
 const router = useRouter()
 
+const activeView = ref(route.query.view === 'calendar' ? 'calendar' : 'config')
 const activeTab = ref(route.query.tab === 'schedules' ? 'schedules' : 'notifications')
 const loading = ref(false)
 const mainMsg = ref('')
@@ -27,6 +29,13 @@ watch(
 )
 
 watch(
+  () => route.query.view,
+  (view) => {
+    activeView.value = view === 'calendar' ? 'calendar' : 'config'
+  }
+)
+
+watch(
   () => [route.query.Message, route.query.error],
   ([msg, errFlag]) => {
     if (!msg) return
@@ -41,15 +50,25 @@ watch(
   { immediate: true }
 )
 
-function setTab(tab) {
-  activeTab.value = tab
+function syncQuery() {
   router.replace({
     name: 'push-notifications',
     query: {
-      ...(tab === 'schedules' ? { tab: 'schedules' } : {}),
+      ...(activeView.value === 'calendar' ? { view: 'calendar' } : {}),
+      ...(activeTab.value === 'schedules' ? { tab: 'schedules' } : {}),
       ...(mainMsg.value && !mainError.value ? { Message: mainMsg.value } : {}),
     },
   })
+}
+
+function setView(view) {
+  activeView.value = view
+  syncQuery()
+}
+
+function setTab(tab) {
+  activeTab.value = tab
+  syncQuery()
 }
 
 async function loadData() {
@@ -251,164 +270,199 @@ onMounted(() => {
     <div class="border-b border-gray-200 dark:border-gray-700">
       <nav class="-mb-px flex gap-4">
         <button
+          v-for="view in [
+            { id: 'config', label: 'Config' },
+            { id: 'calendar', label: 'Calendar' },
+          ]"
+          :key="view.id"
           type="button"
-          class="border-b-2 px-1 py-3 text-sm font-medium"
+          class="border-b-2 px-1 py-3 text-base font-semibold"
           :class="
-            activeTab === 'notifications'
+            activeView === view.id
               ? 'border-primary-500 text-primary-600 dark:text-primary-400'
               : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
           "
-          @click="setTab('notifications')"
+          @click="setView(view.id)"
         >
-          Push Notifications
-        </button>
-        <button
-          type="button"
-          class="border-b-2 px-1 py-3 text-sm font-medium"
-          :class="
-            activeTab === 'schedules'
-              ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
-          "
-          @click="setTab('schedules')"
-        >
-          Schedules
+          {{ view.label }}
         </button>
       </nav>
     </div>
 
-    <!-- Notifications tab -->
-    <div v-show="activeTab === 'notifications'" class="space-y-4">
-      <button
-        type="button"
-        class="btn bg-primary-500 text-white hover:bg-primary-600"
-        @click="router.push({ name: 'push-notifications-create' })"
-      >
-        Create Reminder
-      </button>
+    <!-- Calendar tab -->
+    <PushNotificationCalendar
+      v-if="activeView === 'calendar'"
+      :reminders="reminders"
+      :schedules="schedules"
+      :loading="loading"
+      :reload="loadData"
+    />
 
-      <div class="card overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-            <thead class="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Task Name</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Frequency</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Schedule</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Last Confirmed</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-              <tr v-if="!loading && !reminders.length">
-                <td colspan="5" class="px-3 py-6 text-center text-sm text-gray-500">No reminders yet.</td>
-              </tr>
-              <tr v-for="reminder in reminders" :key="reminder.id">
-                <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">
-                  {{ reminder.task_name }}
-                </td>
-                <td class="px-3 py-2 text-sm">{{ reminder.frequency_days }}</td>
-                <td class="px-3 py-2 text-sm">
-                  <select
-                    class="form-input min-w-[9rem]"
-                    :value="reminder.schedule_id ?? ''"
-                    @change="onAssignSchedule(reminder, $event)"
-                  >
-                    <option value="">— None —</option>
-                    <option v-for="s in schedules" :key="s.id" :value="s.id">{{ s.title }}</option>
-                  </select>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-sm">
-                  <input
-                    type="date"
-                    class="form-input min-w-[10rem]"
-                    :value="dateOnly(reminder.last_confirmed)"
-                    @change="onLastConfirmedChange(reminder, $event)"
-                  />
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-sm">
-                  <button
-                    type="button"
-                    class="btn mr-1 bg-gray-200 px-2 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
-                    @click="router.push({ name: 'push-notifications-edit', params: { id: reminder.id } })"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="btn bg-red-500 px-2 py-1 text-xs text-white hover:bg-red-600"
-                    @click="openDeleteReminder(reminder.id)"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+    <!-- Config tab -->
+    <div v-show="activeView === 'config'" class="space-y-6">
+      <div class="border-b border-gray-200 dark:border-gray-700">
+        <nav class="-mb-px flex gap-4">
+          <button
+            type="button"
+            class="border-b-2 px-1 py-3 text-sm font-medium"
+            :class="
+              activeTab === 'notifications'
+                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
+            "
+            @click="setTab('notifications')"
+          >
+            Push Notifications
+          </button>
+          <button
+            type="button"
+            class="border-b-2 px-1 py-3 text-sm font-medium"
+            :class="
+              activeTab === 'schedules'
+                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
+            "
+            @click="setTab('schedules')"
+          >
+            Schedules
+          </button>
+        </nav>
       </div>
-    </div>
 
-    <!-- Schedules tab -->
-    <div v-show="activeTab === 'schedules'" class="space-y-4">
-      <button
-        type="button"
-        class="btn bg-primary-500 text-white hover:bg-primary-600"
-        @click="router.push({ name: 'push-schedules-create' })"
-      >
-        Create Schedule
-      </button>
+      <!-- Notifications tab -->
+      <div v-show="activeTab === 'notifications'" class="space-y-4">
+        <button
+          type="button"
+          class="btn bg-primary-500 text-white hover:bg-primary-600"
+          @click="router.push({ name: 'push-notifications-create' })"
+        >
+          Create Reminder
+        </button>
 
-      <div class="card overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-            <thead class="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Title</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Times</th>
-                <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-              <tr v-if="!loading && !schedules.length">
-                <td colspan="3" class="px-3 py-6 text-center text-sm text-gray-500">No schedules yet.</td>
-              </tr>
-              <tr v-for="schedule in schedules" :key="schedule.id">
-                <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">
-                  {{ schedule.title }}
-                </td>
-                <td class="px-3 py-2 text-sm">
-                  <div :title="schedule.cron_schedule">
-                    <div
-                      v-for="(time, idx) in cronTimes(schedule.cron_schedule)"
-                      :key="idx"
-                      class="whitespace-nowrap"
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead class="bg-gray-50 dark:bg-gray-800">
+                <tr>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Task Name</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Frequency</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Schedule</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Last Confirmed</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tr v-if="!loading && !reminders.length">
+                  <td colspan="5" class="px-3 py-6 text-center text-sm text-gray-500">No reminders yet.</td>
+                </tr>
+                <tr v-for="reminder in reminders" :key="reminder.id">
+                  <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">
+                    {{ reminder.task_name }}
+                  </td>
+                  <td class="px-3 py-2 text-sm">{{ reminder.frequency_days }}</td>
+                  <td class="px-3 py-2 text-sm">
+                    <select
+                      class="form-input min-w-[9rem]"
+                      :value="reminder.schedule_id ?? ''"
+                      @change="onAssignSchedule(reminder, $event)"
                     >
-                      {{ time }}
-                    </div>
-                  </div>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-sm">
-                  <button
-                    type="button"
-                    class="btn mr-1 bg-gray-200 px-2 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
-                    @click="router.push({ name: 'push-schedules-edit', params: { id: schedule.id } })"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="btn bg-red-500 px-2 py-1 text-xs text-white hover:bg-red-600"
-                    @click="openDeleteSchedule(schedule.id)"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                      <option value="">— None —</option>
+                      <option v-for="s in schedules" :key="s.id" :value="s.id">{{ s.title }}</option>
+                    </select>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-sm">
+                    <input
+                      type="date"
+                      class="form-input min-w-[10rem]"
+                      :value="dateOnly(reminder.last_confirmed)"
+                      @change="onLastConfirmedChange(reminder, $event)"
+                    />
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-sm">
+                    <button
+                      type="button"
+                      class="btn mr-1 bg-gray-200 px-2 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+                      @click="router.push({ name: 'push-notifications-edit', params: { id: reminder.id } })"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      class="btn bg-red-500 px-2 py-1 text-xs text-white hover:bg-red-600"
+                      @click="openDeleteReminder(reminder.id)"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
+
+      <!-- Schedules tab -->
+      <div v-show="activeTab === 'schedules'" class="space-y-4">
+        <button
+          type="button"
+          class="btn bg-primary-500 text-white hover:bg-primary-600"
+          @click="router.push({ name: 'push-schedules-create' })"
+        >
+          Create Schedule
+        </button>
+
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead class="bg-gray-50 dark:bg-gray-800">
+                <tr>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Title</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Times</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tr v-if="!loading && !schedules.length">
+                  <td colspan="3" class="px-3 py-6 text-center text-sm text-gray-500">No schedules yet.</td>
+                </tr>
+                <tr v-for="schedule in schedules" :key="schedule.id">
+                  <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">
+                    {{ schedule.title }}
+                  </td>
+                  <td class="px-3 py-2 text-sm">
+                    <div :title="schedule.cron_schedule">
+                      <div
+                        v-for="(time, idx) in cronTimes(schedule.cron_schedule)"
+                        :key="idx"
+                        class="whitespace-nowrap"
+                      >
+                        {{ time }}
+                      </div>
+                    </div>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-sm">
+                    <button
+                      type="button"
+                      class="btn mr-1 bg-gray-200 px-2 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+                      @click="router.push({ name: 'push-schedules-edit', params: { id: schedule.id } })"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      class="btn bg-red-500 px-2 py-1 text-xs text-white hover:bg-red-600"
+                      @click="openDeleteSchedule(schedule.id)"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
     </div>
 
     <!-- Delete reminder modal -->
@@ -473,7 +527,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="loading" class="fixed inset-0 z-40 flex items-center justify-center bg-black/20">
+    <div v-if="loading && activeView === 'config'" class="fixed inset-0 z-40 flex items-center justify-center bg-black/20">
       <div class="rounded-lg bg-white px-6 py-4 shadow-lg dark:bg-gray-800">Loading…</div>
     </div>
   </div>
