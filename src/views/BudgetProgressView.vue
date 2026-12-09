@@ -54,6 +54,103 @@ const fillProgress = ref('')
 // Runaway guard: ~8 years of paychecks.
 const MAX_PAYCHECK_FILL = 200
 
+/* ---------- saved Submit results ---------- */
+
+// Everything the totals list, averages, loan countdown and Gantt chart are built from.
+const RESULTS_STORAGE_KEY = 'budget_progress_results'
+const savedResultsInfo = ref(null) // { savedAt, cutoff }
+
+function saveResults() {
+  if (!sumItems.value.length) {
+    clearSavedResults()
+    return
+  }
+  const info = {
+    savedAt: savedResultsInfo.value?.savedAt || new Date().toISOString(),
+    cutoff: savedResultsInfo.value?.cutoff || '',
+  }
+  try {
+    localStorage.setItem(
+      RESULTS_STORAGE_KEY,
+      JSON.stringify({
+        ...info,
+        sumItems: sumItems.value,
+        dateItems: dateItems.value,
+        paycheckKeys: paycheckKeys.value,
+        spaItems: spaItems.value,
+      })
+    )
+    savedResultsInfo.value = info
+  } catch {
+    /* storage full or unavailable */
+  }
+}
+
+function clearSavedResults() {
+  savedResultsInfo.value = null
+  try {
+    localStorage.removeItem(RESULTS_STORAGE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+function restoreResults() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) || 'null')
+    const lists = [saved?.sumItems, saved?.dateItems, saved?.paycheckKeys, saved?.spaItems]
+    const n = saved?.sumItems?.length
+    if (!n || !lists.every((list) => Array.isArray(list) && list.length === n)) {
+      if (saved) clearSavedResults()
+      return
+    }
+    sumItems.value = saved.sumItems
+    dateItems.value = saved.dateItems
+    paycheckKeys.value = saved.paycheckKeys
+    spaItems.value = saved.spaItems
+    savedResultsInfo.value = { savedAt: saved.savedAt || '', cutoff: saved.cutoff || '' }
+    calcFinalSums()
+  } catch {
+    clearSavedResults()
+  }
+}
+
+function resetResults() {
+  clearSavedResults()
+  sumItems.value = []
+  dateItems.value = []
+  paycheckKeys.value = []
+  spaItems.value = []
+  calcFinalSums()
+  mainError.value = ''
+}
+
+const savedResultsLabel = computed(() => {
+  const info = savedResultsInfo.value
+  if (!info) return ''
+  const parts = []
+  if (info.cutoff) parts.push(`through ${formatPaycheckLabel(info.cutoff)}`)
+  if (info.savedAt) {
+    const d = new Date(info.savedAt)
+    if (!Number.isNaN(d.getTime())) {
+      parts.push(
+        `saved ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+      )
+    }
+  }
+  return parts.length ? `Showing saved results ${parts.join(', ')}.` : 'Showing saved results.'
+})
+
+// Keep the saved copy in step with hand edits too (amount changes, X, spa, +).
+// During Submit it's saved once at the end instead of after every paycheck.
+watch(
+  [sumItems, spaItems],
+  () => {
+    if (!fillingToCutoff.value) saveResults()
+  },
+  { deep: true }
+)
+
 const latestPaycheckAvg = computed(() => {
   for (let i = averages.value.length - 1; i >= 0; i--) {
     if (averages.value[i] != null && averages.value[i] !== '') {
@@ -363,6 +460,7 @@ async function fillToCutoff() {
 
   mainError.value = ''
   fillingToCutoff.value = true
+  clearSavedResults()
   sumItems.value = []
   dateItems.value = []
   paycheckKeys.value = []
@@ -403,6 +501,8 @@ async function fillToCutoff() {
   } finally {
     fillingToCutoff.value = false
     fillProgress.value = ''
+    savedResultsInfo.value = { savedAt: new Date().toISOString(), cutoff: targetKey }
+    saveResults()
   }
 }
 
@@ -620,6 +720,7 @@ onMounted(() => {
   }
 
   restoreCutoffPaycheckDate()
+  restoreResults()
 
   initializeBalance()
   loadPage('')
@@ -747,10 +848,26 @@ onMounted(() => {
         >
           Jump
         </button>
+        <button
+          v-if="sumItems.length"
+          type="button"
+          class="h-11 rounded-xl border border-red-300 px-4 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900/20"
+          :disabled="fillingToCutoff"
+          title="Clear these results so you can run it again with a different date"
+          @click="resetResults"
+        >
+          Reset
+        </button>
         <p v-if="fillProgress" class="text-sm text-neutral-500 sm:self-center">
           {{ fillProgress }}
         </p>
       </div>
+      <p
+        v-if="savedResultsLabel && !fillingToCutoff"
+        class="-mt-2 mb-4 text-center text-xs text-neutral-500 dark:text-neutral-400"
+      >
+        {{ savedResultsLabel }}
+      </p>
 
       <div class="mb-4 space-y-3">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
