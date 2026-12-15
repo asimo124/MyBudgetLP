@@ -38,6 +38,7 @@ export const navGroups = [
     icon: 'ph-wallet',
     items: [
       { name: 'Budget Progress', path: '/budget-progress', icon: 'ph-chart-line-up' },
+      { name: 'Income Changes', path: '/income-changes', icon: 'ph-trend-up' },
       // { name: 'Track Progress', path: '/track-progress', icon: 'ph-target' },
       // { name: 'Income Purchases', path: '/income-purchases', icon: 'ph-shopping-cart' },
       { name: 'Extra Purchases', path: '/extra-purchases', icon: 'ph-shopping-bag' },

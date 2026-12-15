@@ -9,6 +9,7 @@ import BillsAdminView from '@/views/BillsAdminView.vue'
 import BillFormView from '@/views/BillFormView.vue'
 import ExpensesView from '@/views/ExpensesView.vue'
 import BudgetProgressView from '@/views/BudgetProgressView.vue'
+import IncomeChangesView from '@/views/IncomeChangesView.vue'
 import DisposableIncomeTrackerView from '@/views/DisposableIncomeTrackerView.vue'
 import ExtraPurchasesView from '@/views/ExtraPurchasesView.vue'
 import CreditUtilizationView from '@/views/CreditUtilizationView.vue'
@@ -37,6 +38,7 @@ const REAL_VIEWS = {
   'bills-admin': BillsAdminView,
   expenses: ExpensesView,
   'budget-progress': BudgetProgressView,
+  'income-changes': IncomeChangesView,
   'disposable-tracker': DisposableIncomeTrackerView,
   'extra-purchases': ExtraPurchasesView,
   'disposable-balancer': DisposableBalancerView,

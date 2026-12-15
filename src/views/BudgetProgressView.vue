@@ -4,6 +4,12 @@ import api from '@/api/client'
 import { scrollToElement } from '@/utils/scrollToElement'
 import { simulateBudgetLoanCountdown } from '@/utils/budgetLoanCountdown'
 import { formatMoney } from '@/utils/loanCountdown'
+import {
+  fetchIncomeChanges,
+  formatChange,
+  incomeChangesSignature,
+  runningIncomeChange,
+} from '@/utils/incomeChanges'
 import LoanPayoffGantt from '@/components/LoanPayoffGantt.vue'
 
 
@@ -23,7 +29,12 @@ const testMode = ref(false)
 const nextDate = ref(0)
 const prevDate = ref(0)
 const spaAmount = 57.5
+// Starting balance for the paycheck on screen, with its income changes added in.
 const initBalance = ref(0)
+const incomeChanges = ref([])
+const incomeChangesError = ref('')
+const incomeChangesLoaded = ref(false)
+const appliedIncomeChange = ref(0)
 const initBalanceFirst = ref(defaultBalanceFirst)
 const initBalanceFifteenth = ref(defaultBalanceFifteenth)
 const extraSum = ref(0)
@@ -58,7 +69,7 @@ const MAX_PAYCHECK_FILL = 200
 
 // Everything the totals list, averages, loan countdown and Gantt chart are built from.
 const RESULTS_STORAGE_KEY = 'budget_progress_results'
-const savedResultsInfo = ref(null) // { savedAt, cutoff }
+const savedResultsInfo = ref(null) // { savedAt, cutoff, incomeChanges }
 
 function saveResults() {
   if (!sumItems.value.length) {
@@ -68,6 +79,8 @@ function saveResults() {
   const info = {
     savedAt: savedResultsInfo.value?.savedAt || new Date().toISOString(),
     cutoff: savedResultsInfo.value?.cutoff || '',
+    incomeChanges:
+      savedResultsInfo.value?.incomeChanges ?? incomeChangesSignature(incomeChanges.value),
   }
   try {
     localStorage.setItem(
@@ -108,7 +121,11 @@ function restoreResults() {
     dateItems.value = saved.dateItems
     paycheckKeys.value = saved.paycheckKeys
     spaItems.value = saved.spaItems
-    savedResultsInfo.value = { savedAt: saved.savedAt || '', cutoff: saved.cutoff || '' }
+    savedResultsInfo.value = {
+      savedAt: saved.savedAt || '',
+      cutoff: saved.cutoff || '',
+      incomeChanges: saved.incomeChanges || '',
+    }
     calcFinalSums()
   } catch {
     clearSavedResults()
@@ -140,6 +157,13 @@ const savedResultsLabel = computed(() => {
   }
   return parts.length ? `Showing saved results ${parts.join(', ')}.` : 'Showing saved results.'
 })
+
+const savedResultsOutdated = computed(
+  () =>
+    incomeChangesLoaded.value &&
+    Boolean(savedResultsInfo.value) &&
+    savedResultsInfo.value.incomeChanges !== incomeChangesSignature(incomeChanges.value)
+)
 
 // Keep the saved copy in step with hand edits too (amount changes, X, spa, +).
 // During Submit it's saved once at the end instead of after every paycheck.
@@ -236,6 +260,18 @@ async function loadCuLoans() {
   }
 }
 
+async function loadIncomeChanges() {
+  incomeChangesError.value = ''
+  try {
+    incomeChanges.value = await fetchIncomeChanges()
+    incomeChangesLoaded.value = true
+    return true
+  } catch (err) {
+    incomeChangesError.value = 'Could not load Income Changes, so paychecks may be missing them.'
+    return false
+  }
+}
+
 // Credit Utilization takes the cutoff as a whole dollar amount.
 function scrollToCreditUtilButton() {
   scrollToElement(document.getElementById('budget-progress-credit-util'))
@@ -297,12 +333,15 @@ function targetPaycheckStart(action = '') {
 
 // Pick the starting balance by the paycheck being loaded — 1st paycheck uses the
 // 1st balance, 15th uses the 15th — the same rule the bills220 calendar uses.
+// Income Changes in effect by that paycheck are added on top.
 function initializeBalance(action = '') {
-  if (targetPaycheckStart(action).getDate() === 1) {
-    initBalance.value = parseFloat(initBalanceFirst.value) || defaultBalanceFirst
-  } else {
-    initBalance.value = parseFloat(initBalanceFifteenth.value) || defaultBalanceFifteenth
-  }
+  const target = targetPaycheckStart(action)
+  const starting =
+    target.getDate() === 1
+      ? parseFloat(initBalanceFirst.value) || defaultBalanceFirst
+      : parseFloat(initBalanceFifteenth.value) || defaultBalanceFifteenth
+  appliedIncomeChange.value = runningIncomeChange(incomeChanges.value, toPaycheckKey(target))
+  initBalance.value = Math.round((starting + appliedIncomeChange.value) * 100) / 100
 }
 
 function updatePayDateFormatted() {
@@ -460,6 +499,11 @@ async function fillToCutoff() {
 
   mainError.value = ''
   fillingToCutoff.value = true
+  // Pick up the latest changes before replacing the results with new ones.
+  if (!(await loadIncomeChanges())) {
+    fillingToCutoff.value = false
+    return
+  }
   clearSavedResults()
   sumItems.value = []
   dateItems.value = []
@@ -501,7 +545,11 @@ async function fillToCutoff() {
   } finally {
     fillingToCutoff.value = false
     fillProgress.value = ''
-    savedResultsInfo.value = { savedAt: new Date().toISOString(), cutoff: targetKey }
+    savedResultsInfo.value = {
+      savedAt: new Date().toISOString(),
+      cutoff: targetKey,
+      incomeChanges: incomeChangesSignature(incomeChanges.value),
+    }
     saveResults()
   }
 }
@@ -683,7 +731,7 @@ async function getExpenseDays() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   const savedFirst = localStorage.getItem('initBalanceFirst')
   if (savedFirst !== null && savedFirst !== '') {
     initBalanceFirst.value = parseFloat(savedFirst)
@@ -722,9 +770,9 @@ onMounted(() => {
   restoreCutoffPaycheckDate()
   restoreResults()
 
-  initializeBalance()
-  loadPage('')
   loadCuLoans()
+  await loadIncomeChanges()
+  loadPage('')
 })
 </script>
 
@@ -748,6 +796,12 @@ onMounted(() => {
       class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200"
     >
       {{ mainError }}
+    </div>
+    <div
+      v-if="incomeChangesError"
+      class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200"
+    >
+      {{ incomeChangesError }}
     </div>
 
     <div
@@ -810,6 +864,19 @@ onMounted(() => {
         />
       </div>
 
+      <p
+        v-if="appliedIncomeChange"
+        class="-mt-2 mb-4 text-center text-xs text-neutral-500 dark:text-neutral-400"
+      >
+        Paycheck counted as ${{ formatMoney(initBalance) }}, including
+        {{ formatChange(appliedIncomeChange) }} from
+        <RouterLink
+          to="/income-changes"
+          class="text-primary-600 hover:underline dark:text-primary-400"
+          >Income Changes</RouterLink
+        >.
+      </p>
+
       <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-center">
         <div>
           <label class="mb-1 block text-sm text-neutral-600 dark:text-neutral-300">
@@ -867,6 +934,9 @@ onMounted(() => {
         class="-mt-2 mb-4 text-center text-xs text-neutral-500 dark:text-neutral-400"
       >
         {{ savedResultsLabel }}
+        <strong v-if="savedResultsOutdated" class="block text-amber-700 dark:text-amber-300">
+          Income Changes have been edited since. Press Submit to recalculate.
+        </strong>
       </p>
 
       <div class="mb-4 space-y-3">
