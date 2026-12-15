@@ -60,6 +60,7 @@ const mainError = ref('')
 const CUTOFF_PAYCHECK_STORAGE_KEY = 'budget_progress_cutoff_paycheck_date'
 const cutoffPaycheckDate = ref('')
 const fillingToCutoff = ref(false)
+const resetting = ref(false)
 const fillProgress = ref('')
 
 // Runaway guard: ~8 years of paychecks.
@@ -132,7 +133,7 @@ function restoreResults() {
   }
 }
 
-function resetResults() {
+async function resetResults() {
   clearSavedResults()
   sumItems.value = []
   dateItems.value = []
@@ -140,6 +141,14 @@ function resetResults() {
   spaItems.value = []
   calcFinalSums()
   mainError.value = ''
+  // Loans and income changes may have been edited in another tab.
+  resetting.value = true
+  try {
+    await Promise.all([loadCuLoans(), loadIncomeChanges()])
+    await loadPage('')
+  } finally {
+    resetting.value = false
+  }
 }
 
 const savedResultsLabel = computed(() => {
@@ -900,7 +909,7 @@ onMounted(async () => {
         <button
           type="button"
           class="h-11 rounded-xl bg-primary-600 px-4 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="fillingToCutoff || !cutoffPaycheckDate"
+          :disabled="fillingToCutoff || resetting || !cutoffPaycheckDate"
           title="Add every paycheck from here through the cutoff date"
           @click="fillToCutoff"
         >
