@@ -23,6 +23,7 @@ import PushNotificationFormView from '@/views/PushNotificationFormView.vue'
 import PushScheduleFormView from '@/views/PushScheduleFormView.vue'
 import AppleNotesView from '@/views/AppleNotesView.vue'
 import AppleCalendarEventsView from '@/views/AppleCalendarEventsView.vue'
+import GmailBackupView from '@/views/GmailBackupView.vue'
 import GroceryListView from '@/views/GroceryListView.vue'
 import DisposableBalancerView from '@/views/DisposableBalancerView.vue'
 import FoodSensitivitiesView from '@/views/FoodSensitivitiesView.vue'
@@ -51,6 +52,7 @@ const REAL_VIEWS = {
   'push-notifications': PushNotificationsView,
   'apple-notes': AppleNotesView,
   'apple-calendar-events': AppleCalendarEventsView,
+  'gmail-backup': GmailBackupView,
   'grocery-list': GroceryListView,
   'food-sensitivities': FoodSensitivitiesView,
   'last-time-i': LastTimeView,
