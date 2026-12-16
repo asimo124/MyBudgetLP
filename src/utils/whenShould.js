@@ -5,13 +5,29 @@ import { addDays, startOfWeek } from '@/utils/pushNotificationCalendar'
 
 export const WHEN_SHOULD_STORAGE_KEY = 'whenShouldI'
 
-export const DEFAULT_COLOR = '#2563eb'
+/** Colors a todo item can have: the ones Last Time I uses, most used first. */
+export const ITEM_COLORS = [
+  { hex: '#1de9b6', name: 'Teal' },
+  { hex: '#ff0266', name: 'Pink' },
+  { hex: '#ff7043', name: 'Orange' },
+  { hex: '#7e57c2', name: 'Purple' },
+  { hex: '#40c4ff', name: 'Light blue' },
+  { hex: '#ffc412', name: 'Yellow' },
+  { hex: '#000000', name: 'Black' },
+  { hex: '#007bff', name: 'Blue' },
+]
 
 /* Same window as the Last Time I API: 18 whole weeks, ending the week of today + 91 days. */
 const ANCHOR_DAYS_AHEAD = 91
 const WEEKS_BEFORE_ANCHOR = 17
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** First color no item has; once all are taken, the least used one. */
+export function nextColor(items) {
+  const uses = (hex) => items.filter((item) => item.color === hex).length
+  return ITEM_COLORS.map((c) => c.hex).reduce((best, hex) => (uses(hex) < uses(best) ? hex : best))
+}
 
 export function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
@@ -31,7 +47,7 @@ export function loadWhenShould() {
       .map((item) => ({
         id: String(item.id),
         title: String(item.title).trim(),
-        color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : DEFAULT_COLOR,
+        color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : ITEM_COLORS[0].hex,
         is_recurring: Boolean(item.is_recurring),
       }))
     const ids = new Set(items.map((item) => item.id))

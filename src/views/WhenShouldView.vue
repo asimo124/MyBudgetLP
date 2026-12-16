@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { scrollToElement, waitForLayout } from '@/utils/scrollToElement'
 import {
@@ -11,12 +11,13 @@ import {
   todayYmd,
 } from '@/utils/lastTime'
 import {
-  DEFAULT_COLOR,
+  ITEM_COLORS,
   WHEN_SHOULD_STORAGE_KEY,
   buildWhenShouldWeeks,
   clearWhenShould,
   createId,
   loadWhenShould,
+  nextColor,
   placeEntry,
   saveWhenShould,
   whenShouldRange,
@@ -91,14 +92,26 @@ function goToday() {
 
 /* ---------- todo items ---------- */
 
+const suggestedColor = computed(() => nextColor(items.value))
+
 function blankItem() {
-  return { id: null, title: '', color: DEFAULT_COLOR, is_recurring: false }
+  return { id: null, title: '', color: suggestedColor.value, is_recurring: false }
 }
 
 const itemForm = ref(blankItem())
 const itemError = ref('')
+const colorPicked = ref(false) // the user chose a color, so stop suggesting one
 const titleInput = ref(null)
 const pendingItemDelete = ref(null)
+
+watch(suggestedColor, (color) => {
+  if (!itemForm.value.id && !colorPicked.value) itemForm.value.color = color
+})
+
+function pickColor(hex) {
+  itemForm.value.color = hex
+  colorPicked.value = true
+}
 
 /** A recurring item on several days can't become non-recurring, which allows only one. */
 function isRecurringLocked(item) {
@@ -119,6 +132,7 @@ function scheduledLabel(item) {
 
 function resetItemForm() {
   itemForm.value = blankItem()
+  colorPicked.value = false
   itemError.value = ''
 }
 
@@ -335,13 +349,26 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
           />
         </div>
         <div>
-          <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400" for="ws-color">Color</label>
-          <input
-            id="ws-color"
-            v-model="itemForm.color"
-            type="color"
-            class="h-[2.375rem] w-14 cursor-pointer rounded-lg border border-neutral-300 bg-white p-1 dark:border-neutral-600 dark:bg-dark-2"
-          />
+          <span class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Color</span>
+          <div class="flex h-[2.375rem] items-center gap-2" role="group" aria-label="Color">
+            <button
+              v-for="color in ITEM_COLORS"
+              :key="color.hex"
+              type="button"
+              class="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 dark:border-white/30"
+              :class="{
+                'ring-2 ring-gray-900 ring-offset-2 dark:ring-white dark:ring-offset-dark-2':
+                  itemForm.color === color.hex,
+              }"
+              :style="badgeStyle(color.hex)"
+              :title="color.name"
+              :aria-label="color.name"
+              :aria-pressed="itemForm.color === color.hex"
+              @click="pickColor(color.hex)"
+            >
+              <i v-if="itemForm.color === color.hex" class="ph ph-check" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div>
           <span class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Recurring</span>
