@@ -312,6 +312,49 @@ function saveAdd() {
   persist()
 }
 
+/* ---------- drag an entry to another day ---------- */
+
+const dragged = ref(null) // the entry being dragged
+const dropDate = ref('') // the day it is over
+
+/** Not its own day, and not a day the item is already on. */
+function canDrop(date) {
+  return (
+    Boolean(dragged.value) &&
+    !entries.value.some((e) => e.item_id === dragged.value.item_id && e.date === date)
+  )
+}
+
+function onDragStart(event, entry) {
+  dragged.value = entry
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', entry.title) // Firefox won't drag without data
+}
+
+function onDragOver(event, date) {
+  if (!canDrop(date)) {
+    dropDate.value = ''
+    return
+  }
+  event.preventDefault() // marks the day as a valid drop target
+  event.dataTransfer.dropEffect = 'move'
+  dropDate.value = date
+}
+
+function onDrop(date) {
+  if (canDrop(date)) {
+    const { id } = dragged.value
+    entries.value = entries.value.map((e) => (e.id === id ? { ...e, date } : e))
+    persist()
+  }
+  endDrag()
+}
+
+function endDrag() {
+  dragged.value = null
+  dropDate.value = ''
+}
+
 /* ---------- remove entry ---------- */
 
 const pendingDelete = ref(null)
@@ -374,7 +417,8 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
       <div>
         <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">When Should I?</h1>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Click a day to schedule something. Click an entry to remove it.
+          Click a day to schedule something. Drag an entry to another day to move it,
+          or click it to remove it.
         </p>
       </div>
     </div>
@@ -671,10 +715,13 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
               day.day_of_week <= 3
                 ? 'bg-orange-50 md:bg-white dark:bg-gray-900 md:dark:bg-gray-900'
                 : 'bg-yellow-50 md:bg-white dark:bg-gray-900 md:dark:bg-gray-900',
+              { 'outline-dashed outline-2 outline-primary-500': dropDate === day.date },
             ]"
             :aria-label="`Schedule something on ${formatLongDate(day.date)}`"
             @click="openAdd(day.date)"
             @keydown.enter.self.prevent="openAdd(day.date)"
+            @dragover="onDragOver($event, day.date)"
+            @drop.prevent="onDrop(day.date)"
           >
             <div class="mb-1 flex items-baseline gap-1">
               <span v-if="day.month_label" class="font-bold text-primary-600 dark:text-primary-400">
@@ -684,17 +731,25 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
                 {{ WEEKDAY_SHORT[day.day_of_week] }} {{ day.day_of_month }}
               </span>
             </div>
-            <button
+            <!-- A div because Firefox doesn't drag buttons -->
+            <div
               v-for="entry in day.items"
               :key="entry.id"
-              type="button"
-              class="mb-1 block w-full break-words rounded px-1.5 py-0.5 text-left text-[0.7rem] font-bold leading-tight hover:opacity-80 [overflow-wrap:anywhere]"
+              role="button"
+              tabindex="0"
+              draggable="true"
+              class="mb-1 w-full cursor-grab break-words rounded px-1.5 py-0.5 text-left text-[0.7rem] font-bold leading-tight hover:opacity-80 [overflow-wrap:anywhere]"
+              :class="{ 'opacity-40': dragged?.id === entry.id }"
               :style="badgeStyle(entry.color)"
               :title="`Remove ${entry.title} on ${formatLongDate(day.date)}`"
               @click.stop="askDelete(entry, day.date)"
+              @keydown.enter.prevent="askDelete(entry, day.date)"
+              @keydown.space.prevent="askDelete(entry, day.date)"
+              @dragstart="onDragStart($event, entry)"
+              @dragend="endDrag"
             >
               {{ entry.title }}
-            </button>
+            </div>
           </div>
           <!-- Phone layout: blank cell after Saturday keeps Sun–Wed / Thu–Sat rows aligned -->
           <div v-if="day.day_of_week === 6" class="md:hidden" aria-hidden="true"></div>
