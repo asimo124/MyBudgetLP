@@ -16,8 +16,10 @@ import {
   buildWhenShouldWeeks,
   clearWhenShould,
   createId,
+  exportWhenShould,
   loadWhenShould,
   nextColor,
+  parseWhenShouldImport,
   placeEntry,
   placeItem,
   saveWhenShould,
@@ -197,6 +199,60 @@ function confirmItemDelete() {
   persist()
 }
 
+/* ---------- export / import ---------- */
+
+const showTransferModal = ref(false)
+const exportEl = ref(null)
+const copied = ref(false)
+const importText = ref('')
+const importError = ref('')
+const exportText = computed(() =>
+  exportWhenShould({ items: items.value, entries: entries.value })
+)
+
+function openTransfer() {
+  copied.value = false
+  importText.value = ''
+  importError.value = ''
+  showTransferModal.value = true
+}
+
+async function copyExport() {
+  try {
+    await navigator.clipboard.writeText(exportText.value)
+    copied.value = true
+  } catch {
+    // The clipboard API needs HTTPS and permission; copying the selected text doesn't.
+    exportEl.value?.select()
+    copied.value = document.execCommand('copy')
+  }
+}
+
+function downloadExport() {
+  const url = URL.createObjectURL(new Blob([exportText.value], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `when-should-i-${todayYmd()}.json`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function runImport() {
+  let imported
+  try {
+    imported = parseWhenShouldImport(importText.value)
+  } catch (err) {
+    importError.value = err.message
+    return
+  }
+  items.value = imported.items
+  entries.value = imported.entries
+  showTransferModal.value = false
+  closeSearch()
+  resetItemForm()
+  persist()
+}
+
 /* ---------- clear everything ---------- */
 
 const confirmingClear = ref(false)
@@ -334,14 +390,23 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
     <div class="card space-y-4 p-4">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Todo Items</h2>
-        <button
-          v-if="items.length"
-          type="button"
-          class="rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900/20"
-          @click="confirmingClear = true"
-        >
-          Clear
-        </button>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs dark:border-neutral-600"
+            @click="openTransfer"
+          >
+            Export / Import
+          </button>
+          <button
+            v-if="items.length"
+            type="button"
+            class="rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900/20"
+            @click="confirmingClear = true"
+          >
+            Clear
+          </button>
+        </div>
       </div>
       <form class="flex flex-wrap items-end gap-4" novalidate @submit.prevent="saveItem">
         <div class="min-w-[12rem] flex-1">
@@ -757,6 +822,90 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
             @click="confirmDelete"
           >
             Remove
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export / import modal -->
+    <div
+      v-if="showTransferModal"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="showTransferModal = false"
+    >
+      <div
+        class="max-h-full w-full max-w-lg overflow-y-auto rounded-lg bg-white shadow-xl dark:bg-gray-800"
+      >
+        <div class="border-b border-gray-200 px-6 py-4 dark:border-gray-700">
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Export / Import</h3>
+        </div>
+        <div class="space-y-6 px-6 py-4">
+          <div v-if="items.length" class="space-y-2">
+            <label class="block text-sm text-gray-600 dark:text-gray-400" for="ws-export">
+              Export: your todo items and calendar
+            </label>
+            <textarea
+              id="ws-export"
+              ref="exportEl"
+              :value="exportText"
+              readonly
+              rows="6"
+              class="form-input w-full font-mono text-xs"
+            ></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn bg-primary-500 py-2 text-white hover:bg-primary-600"
+                @click="copyExport"
+              >
+                {{ copied ? 'Copied' : 'Copy to clipboard' }}
+              </button>
+              <button
+                type="button"
+                class="btn bg-gray-200 py-2 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+                @click="downloadExport"
+              >
+                Download JSON file
+              </button>
+            </div>
+          </div>
+          <form class="space-y-2" novalidate @submit.prevent="runImport">
+            <label class="block text-sm text-gray-600 dark:text-gray-400" for="ws-import">
+              Import: paste an export from another browser
+            </label>
+            <textarea
+              id="ws-import"
+              v-model="importText"
+              rows="6"
+              class="form-input w-full font-mono text-xs"
+              spellcheck="false"
+              @input="importError = ''"
+            ></textarea>
+            <p v-if="importError" class="text-sm text-red-700 dark:text-red-300">
+              {{ importError }}
+            </p>
+            <p v-if="items.length" class="text-sm text-amber-800 dark:text-amber-300">
+              Importing replaces every todo item and calendar entry in this browser.
+            </p>
+            <button
+              type="submit"
+              class="btn py-2 text-white disabled:opacity-60"
+              :class="
+                items.length ? 'bg-red-500 hover:bg-red-600' : 'bg-primary-500 hover:bg-primary-600'
+              "
+              :disabled="!importText.trim()"
+            >
+              {{ items.length ? 'Replace with import' : 'Import' }}
+            </button>
+          </form>
+        </div>
+        <div class="flex justify-end border-t border-gray-200 px-6 py-4 dark:border-gray-700">
+          <button
+            type="button"
+            class="btn bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+            @click="showTransferModal = false"
+          >
+            Close
           </button>
         </div>
       </div>

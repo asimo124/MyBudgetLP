@@ -42,32 +42,54 @@ export function createId() {
 }
 
 /**
- * Items are kept in the user's sort order.
+ * Keeps only the valid items and entries of saved or pasted data. Items stay in
+ * the user's sort order.
  *
  * @returns {{
  *   items: Array<{id: string, title: string, color: string, is_recurring: boolean}>,
  *   entries: Array<{id: string, item_id: string, date: string}>,
  * }}
  */
+function cleanWhenShould(data) {
+  const items = (Array.isArray(data?.items) ? data.items : [])
+    .filter((item) => item?.id && String(item.title || '').trim())
+    .map((item) => ({
+      id: String(item.id),
+      title: String(item.title).trim(),
+      color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : ITEM_COLORS[0].hex,
+      is_recurring: Boolean(item.is_recurring),
+    }))
+  const ids = new Set(items.map((item) => item.id))
+  const entries = (Array.isArray(data?.entries) ? data.entries : [])
+    .filter((e) => e?.id && ids.has(String(e.item_id)) && /^\d{4}-\d{2}-\d{2}$/.test(e.date))
+    .map((e) => ({ id: String(e.id), item_id: String(e.item_id), date: e.date }))
+  return { items, entries }
+}
+
 export function loadWhenShould() {
   try {
-    const saved = JSON.parse(localStorage.getItem(WHEN_SHOULD_STORAGE_KEY) || 'null')
-    const items = (Array.isArray(saved?.items) ? saved.items : [])
-      .filter((item) => item?.id && String(item.title || '').trim())
-      .map((item) => ({
-        id: String(item.id),
-        title: String(item.title).trim(),
-        color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : ITEM_COLORS[0].hex,
-        is_recurring: Boolean(item.is_recurring),
-      }))
-    const ids = new Set(items.map((item) => item.id))
-    const entries = (Array.isArray(saved?.entries) ? saved.entries : [])
-      .filter((e) => e?.id && ids.has(String(e.item_id)) && /^\d{4}-\d{2}-\d{2}$/.test(e.date))
-      .map((e) => ({ id: String(e.id), item_id: String(e.item_id), date: e.date }))
-    return { items, entries }
+    return cleanWhenShould(JSON.parse(localStorage.getItem(WHEN_SHOULD_STORAGE_KEY) || 'null'))
   } catch {
-    return { items: [], entries: [] }
+    return cleanWhenShould(null)
   }
+}
+
+/** The JSON that parseWhenShouldImport reads back in another browser. */
+export function exportWhenShould({ items, entries }) {
+  return JSON.stringify({ items, entries }, null, 2)
+}
+
+/** Throws an Error with a message for the user when the text can't be imported. */
+export function parseWhenShouldImport(text) {
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new Error("That isn't valid JSON. Copy the whole export and paste it again.")
+  }
+  const clean = cleanWhenShould(data)
+  if (!clean.items.length) throw new Error('No todo items found in that JSON.')
+  return clean
 }
 
 /** False when the browser refuses the write (private browsing, storage full). */
