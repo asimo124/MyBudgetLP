@@ -28,6 +28,7 @@ import DisposableBalancerView from '@/views/DisposableBalancerView.vue'
 import FoodSensitivitiesView from '@/views/FoodSensitivitiesView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import LastTimeView from '@/views/LastTimeView.vue'
+import WhenShouldView from '@/views/WhenShouldView.vue'
 import SynchronyPendingView from '@/views/SynchronyPendingView.vue'
 
 function slugToName(path) {
@@ -53,6 +54,7 @@ const REAL_VIEWS = {
   'grocery-list': GroceryListView,
   'food-sensitivities': FoodSensitivitiesView,
   'last-time-i': LastTimeView,
+  'when-should-i': WhenShouldView,
   'synchrony-pending': SynchronyPendingView,
   settings: SettingsView,
 }

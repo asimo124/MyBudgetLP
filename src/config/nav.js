@@ -65,6 +65,7 @@ export const navGroups = [
       { name: 'Push Notifications', path: '/push-notifications', icon: 'ph-bell' },
       { name: 'Google Maps', path: '/google-maps', icon: 'ph-map-pin' },
       { name: 'Last Time I', path: '/last-time-i', icon: 'ph-clock-countdown' },
+      { name: 'When Should I', path: '/when-should-i', icon: 'ph-calendar-check' },
       // { name: 'Pending Transactions', path: '/pending-transactions', icon: 'ph-arrows-left-right' },
       // { name: 'Debt Progress', path: '/debt-progress', icon: 'ph-trend-down' },
     ],
