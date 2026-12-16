@@ -23,6 +23,14 @@ const WEEKS_BEFORE_ANCHOR = 17
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
+/** Items with one put at a 1-based position; a blank or too-large position means last. */
+export function placeItem(items, item, position) {
+  const rest = items.filter((existing) => existing.id !== item.id)
+  const wanted = Math.round(Number(position)) || rest.length + 1
+  const index = Math.min(Math.max(wanted, 1), rest.length + 1) - 1
+  return [...rest.slice(0, index), item, ...rest.slice(index)]
+}
+
 /** First color no item has; once all are taken, the least used one. */
 export function nextColor(items) {
   const uses = (hex) => items.filter((item) => item.color === hex).length
@@ -34,6 +42,8 @@ export function createId() {
 }
 
 /**
+ * Items are kept in the user's sort order.
+ *
  * @returns {{
  *   items: Array<{id: string, title: string, color: string, is_recurring: boolean}>,
  *   entries: Array<{id: string, item_id: string, date: string}>,

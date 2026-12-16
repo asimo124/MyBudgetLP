@@ -19,6 +19,7 @@ import {
   loadWhenShould,
   nextColor,
   placeEntry,
+  placeItem,
   saveWhenShould,
   whenShouldRange,
 } from '@/utils/whenShould'
@@ -32,9 +33,6 @@ const error = ref('')
 const calendarEl = ref(null)
 
 const itemsById = computed(() => new Map(items.value.map((item) => [item.id, item])))
-const sortedItems = computed(() =>
-  [...items.value].sort((a, b) => a.title.localeCompare(b.title))
-)
 const range = computed(() => whenShouldRange(daysBack.value, today.value))
 const weeks = computed(() =>
   buildWhenShouldWeeks(range.value, items.value, entries.value, today.value)
@@ -95,7 +93,7 @@ function goToday() {
 const suggestedColor = computed(() => nextColor(items.value))
 
 function blankItem() {
-  return { id: null, title: '', color: suggestedColor.value, is_recurring: false }
+  return { id: null, title: '', color: suggestedColor.value, is_recurring: false, position: '' }
 }
 
 const itemForm = ref(blankItem())
@@ -107,6 +105,19 @@ const pendingItemDelete = ref(null)
 watch(suggestedColor, (color) => {
   if (!itemForm.value.id && !colorPicked.value) itemForm.value.color = color
 })
+
+// Keep the form's position right when the list changes while an item is being edited.
+watch(
+  () => items.value.findIndex((item) => item.id === itemForm.value.id),
+  (index) => {
+    if (index >= 0) itemForm.value.position = index + 1
+  }
+)
+
+function moveItem(item, position) {
+  items.value = placeItem(items.value, item, position)
+  persist()
+}
 
 function pickColor(hex) {
   itemForm.value.color = hex
@@ -137,13 +148,13 @@ function resetItemForm() {
 }
 
 function editItem(item) {
-  itemForm.value = { ...item }
+  itemForm.value = { ...item, position: items.value.indexOf(item) + 1 }
   itemError.value = ''
   titleInput.value?.focus()
 }
 
 function saveItem() {
-  const form = itemForm.value
+  const { position, ...form } = itemForm.value
   const title = form.title.trim()
   if (!title) {
     itemError.value = 'Enter a name for the item.'
@@ -163,9 +174,7 @@ function saveItem() {
     // Days may have been added since the form was opened.
     is_recurring: form.is_recurring || isRecurringLocked(form),
   }
-  items.value = form.id
-    ? items.value.map((existing) => (existing.id === item.id ? item : existing))
-    : [...items.value, item]
+  items.value = placeItem(items.value, item, position)
   persist()
   resetItemForm()
 }
@@ -380,6 +389,21 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
             />
           </div>
         </div>
+        <div class="w-24">
+          <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400" for="ws-position">
+            Sort order
+          </label>
+          <input
+            id="ws-position"
+            v-model="itemForm.position"
+            type="number"
+            min="1"
+            :max="itemForm.id ? items.length : items.length + 1"
+            step="1"
+            class="form-input w-full"
+            placeholder="Last"
+          />
+        </div>
         <div class="flex gap-2">
           <button type="submit" class="btn bg-primary-500 py-2 text-white hover:bg-primary-600">
             {{ itemForm.id ? 'Save' : 'Add' }}
@@ -406,6 +430,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
         <table class="min-w-full text-left text-sm">
           <thead class="bg-neutral-50 text-neutral-600 dark:bg-dark-3 dark:text-neutral-300">
             <tr>
+              <th class="px-3 py-2 font-medium">Order</th>
               <th class="px-3 py-2 font-medium">Item</th>
               <th class="px-3 py-2 font-medium">Recurring</th>
               <th class="px-3 py-2 font-medium">Scheduled</th>
@@ -414,10 +439,33 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
           </thead>
           <tbody>
             <tr
-              v-for="item in sortedItems"
+              v-for="(item, index) in items"
               :key="item.id"
               class="border-t border-gray-100 dark:border-gray-700"
             >
+              <td class="whitespace-nowrap px-3 py-2 text-gray-600 dark:text-gray-300">
+                <span class="inline-block w-6">{{ index + 1 }}</span>
+                <button
+                  type="button"
+                  class="rounded-lg border border-neutral-300 px-2 py-1.5 text-xs disabled:opacity-30 dark:border-neutral-600"
+                  :disabled="index === 0"
+                  :aria-label="`Move ${item.title} up`"
+                  title="Move up"
+                  @click="moveItem(item, index)"
+                >
+                  <i class="ph ph-arrow-up" aria-hidden="true"></i>
+                </button>
+                <button
+                  type="button"
+                  class="ml-1 rounded-lg border border-neutral-300 px-2 py-1.5 text-xs disabled:opacity-30 dark:border-neutral-600"
+                  :disabled="index === items.length - 1"
+                  :aria-label="`Move ${item.title} down`"
+                  title="Move down"
+                  @click="moveItem(item, index + 2)"
+                >
+                  <i class="ph ph-arrow-down" aria-hidden="true"></i>
+                </button>
+              </td>
               <td class="min-w-[9rem] px-3 py-2">
                 <span
                   class="inline-block rounded px-2 py-1 text-xs font-bold [overflow-wrap:anywhere]"
@@ -613,7 +661,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
             <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400" for="ws-item">Item</label>
             <select id="ws-item" v-model="addForm.item_id" class="form-input w-full">
               <option value="" disabled>Select an item…</option>
-              <option v-for="item in sortedItems" :key="item.id" :value="item.id">{{ item.title }}</option>
+              <option v-for="item in items" :key="item.id" :value="item.id">{{ item.title }}</option>
             </select>
           </div>
           <div>
@@ -661,7 +709,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
           <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400" for="ws-search">Item</label>
           <select id="ws-search" v-model="searchItemId" class="form-input w-full">
             <option value="" disabled>Select an item…</option>
-            <option v-for="item in sortedItems" :key="item.id" :value="item.id">{{ item.title }}</option>
+            <option v-for="item in items" :key="item.id" :value="item.id">{{ item.title }}</option>
           </select>
         </div>
         <div class="flex justify-end gap-2 border-t border-gray-200 px-6 py-4 dark:border-gray-700">
