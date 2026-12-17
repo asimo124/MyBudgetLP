@@ -274,7 +274,10 @@ onMounted(async () => {
             </tr>
             <tr v-for="loan in loans" :key="loan.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
               <td class="px-3 py-2 text-sm font-medium text-gray-900 dark:text-white">{{ loan.title }}</td>
-              <td class="px-3 py-2 text-sm">{{ money(loan.debt_owed) }}</td>
+              <td class="px-3 py-2 text-sm">
+                {{ money(loan.debt_owed) }}
+                <div v-if="loan.exclude_from_total_debt" class="text-xs font-normal text-gray-500">Excluded from total</div>
+              </td>
               <td class="px-3 py-2 text-sm">{{ money(loan.credit_limit) }}</td>
               <td class="px-3 py-2 text-sm">{{ pct(loan.credit_utilization) }}</td>
               <td class="px-3 py-2 text-sm">{{ money(loan.min_payment_accum) }}</td>
@@ -331,6 +334,7 @@ onMounted(async () => {
             <div>
               <div class="text-xs text-gray-500">Debt Owed</div>
               <div>{{ money(loan.debt_owed) }}</div>
+              <div v-if="loan.exclude_from_total_debt" class="text-xs font-normal text-gray-500">Excluded from total</div>
             </div>
             <div>
               <div class="text-xs text-gray-500">Credit Limit</div>

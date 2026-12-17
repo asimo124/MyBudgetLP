@@ -30,6 +30,7 @@ const form = reactive({
   bill_id: '',
   adjust_disposable_amount: '',
   can_update_end_date: false,
+  exclude_from_total_debt: 0,
 })
 
 const isEdit = computed(() => props.mode === 'edit')
@@ -55,6 +56,7 @@ async function loadLoan() {
   form.bill_id = loan.bill_id || ''
   form.adjust_disposable_amount = loan.adjust_disposable_amount
   form.can_update_end_date = Boolean(loan.can_update_end_date)
+  form.exclude_from_total_debt = loan.exclude_from_total_debt ? 1 : 0
   bills.value = data.bills || []
 }
 
@@ -76,6 +78,7 @@ async function save() {
         bill_id: form.bill_id || 0,
         adjust_disposable_amount: form.adjust_disposable_amount,
         can_update_end_date: form.can_update_end_date ? 1 : 0,
+        exclude_from_total_debt: form.exclude_from_total_debt,
       })
       await router.push({
         name: 'credit-utilization',
@@ -91,6 +94,7 @@ async function save() {
         amount_to_principal: form.amount_to_principal,
         sort_order: form.sort_order,
         milestone_order: form.milestone_order,
+        exclude_from_total_debt: form.exclude_from_total_debt,
       })
       await router.push({
         name: 'credit-utilization',
@@ -180,6 +184,18 @@ onMounted(async () => {
           <div>
             <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Milestone Order</label>
             <input v-model="form.milestone_order" type="number" class="form-input w-full" />
+          </div>
+          <div>
+            <label for="exclude_from_total_debt" class="mb-1 block text-sm text-gray-600 dark:text-gray-400">
+              Exclude From Total Debt
+            </label>
+            <select id="exclude_from_total_debt" v-model="form.exclude_from_total_debt" class="form-input w-full">
+              <option :value="0">No</option>
+              <option :value="1">Yes</option>
+            </select>
+            <p class="mt-1 text-xs text-gray-500">
+              Yes leaves this debt out of your total credit utilization (e.g. IRS debt).
+            </p>
           </div>
 
           <template v-if="isEdit">
