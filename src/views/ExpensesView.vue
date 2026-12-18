@@ -88,11 +88,6 @@ async function updateAll() {
         vnd_frequency_value: item.vnd_frequency_value,
         amount: item.amount,
         watch_flag: item.watch_flag ? 1 : 0,
-        // Unmark later only exists for marked-paid items; paycheck_date is the
-        // period the list loaded them for, not any date edited since.
-        ...(item.is_paid && item.paycheck_date
-          ? { paycheck_date: item.paycheck_date, unmark_later: item.unmark_later ? 1 : 0 }
-          : {}),
       })),
     })
     mainMsg.value = data.message || 'You have updated your Future Expenses.'
@@ -123,6 +118,32 @@ async function addExpense() {
     mainError.value = err.response?.data?.message || 'Failed to add expense.'
   } finally {
     adding.value = false
+  }
+}
+
+const savingUnmarkLater = ref(new Set())
+
+/**
+ * Saves as soon as the switch is flipped. Uses the paycheck_date the list loaded,
+ * not any date edited since, and flips back if the save fails.
+ */
+async function toggleUnmarkLater(item, value) {
+  if (savingUnmarkLater.value.has(item.vnd_id)) return
+  const previous = item.unmark_later
+  item.unmark_later = value
+  savingUnmarkLater.value.add(item.vnd_id)
+  mainError.value = ''
+  try {
+    await api.post('/api/expenses/unmark_later.php', {
+      vnd_id: item.vnd_id,
+      paycheck_date: item.paycheck_date,
+      unmark_later: value ? 1 : 0,
+    })
+  } catch (err) {
+    item.unmark_later = previous
+    mainError.value = err.response?.data?.message || 'Failed to save Unmark later.'
+  } finally {
+    savingUnmarkLater.value.delete(item.vnd_id)
   }
 }
 
@@ -280,7 +301,12 @@ onMounted(loadExpenses)
           </div>
           <div v-if="item.is_paid" class="mb-3 flex items-center justify-between gap-3">
             <span class="text-xs text-neutral-500">Unmark later</span>
-            <ToggleSwitch v-model="item.unmark_later" label="Unmark later" />
+            <ToggleSwitch
+              :model-value="item.unmark_later"
+              :disabled="savingUnmarkLater.has(item.vnd_id)"
+              label="Unmark later"
+              @update:model-value="toggleUnmarkLater(item, $event)"
+            />
           </div>
           <div class="mb-3 space-y-2">
             <div>
@@ -388,8 +414,10 @@ onMounted(loadExpenses)
               <td class="px-4 py-3 align-middle">
                 <ToggleSwitch
                   v-if="item.is_paid"
-                  v-model="item.unmark_later"
+                  :model-value="item.unmark_later"
+                  :disabled="savingUnmarkLater.has(item.vnd_id)"
                   label="Unmark later"
+                  @update:model-value="toggleUnmarkLater(item, $event)"
                 />
               </td>
               <td class="px-4 py-3 align-middle">
