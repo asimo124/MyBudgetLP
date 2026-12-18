@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/api/client'
 import FloatingJobButtons from '@/components/FloatingJobButtons.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
 const expenses = ref([])
 const loading = ref(false)
@@ -62,6 +63,7 @@ async function loadExpenses() {
       vnd_frequency_value: toDateInputValue(item.vnd_frequency_value),
       watch_flag: Boolean(item.watch_flag),
       is_paid: Boolean(item.is_paid),
+      unmark_later: Boolean(item.unmark_later),
     }))
   } catch (err) {
     mainError.value = err.response?.data?.message || 'Failed to load expenses.'
@@ -86,6 +88,11 @@ async function updateAll() {
         vnd_frequency_value: item.vnd_frequency_value,
         amount: item.amount,
         watch_flag: item.watch_flag ? 1 : 0,
+        // Unmark later only exists for marked-paid items; paycheck_date is the
+        // period the list loaded them for, not any date edited since.
+        ...(item.is_paid && item.paycheck_date
+          ? { paycheck_date: item.paycheck_date, unmark_later: item.unmark_later ? 1 : 0 }
+          : {}),
       })),
     })
     mainMsg.value = data.message || 'You have updated your Future Expenses.'
@@ -271,6 +278,10 @@ onMounted(loadExpenses)
                 {{ paycheckLabel(item.paycheck_date) }}
               </span>
           </div>
+          <div v-if="item.is_paid" class="mb-3 flex items-center justify-between gap-3">
+            <span class="text-xs text-neutral-500">Unmark later</span>
+            <ToggleSwitch v-model="item.unmark_later" label="Unmark later" />
+          </div>
           <div class="mb-3 space-y-2">
             <div>
               <label class="mb-1 block text-xs text-neutral-500">Description</label>
@@ -318,6 +329,7 @@ onMounted(loadExpenses)
               <th class="px-4 py-3 font-medium">Date</th>
               <th class="px-4 py-3 font-medium">Amount</th>
               <th class="px-4 py-3 font-medium">Status</th>
+              <th class="px-4 py-3 font-medium">Unmark Later</th>
               <th class="px-4 py-3 font-medium">Actions</th>
             </tr>
           </thead>
@@ -372,6 +384,13 @@ onMounted(loadExpenses)
                     {{ paycheckLabel(item.paycheck_date) }}
                   </span>
                 </div>
+              </td>
+              <td class="px-4 py-3 align-middle">
+                <ToggleSwitch
+                  v-if="item.is_paid"
+                  v-model="item.unmark_later"
+                  label="Unmark later"
+                />
               </td>
               <td class="px-4 py-3 align-middle">
                 <button
