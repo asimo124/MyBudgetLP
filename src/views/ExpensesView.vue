@@ -36,6 +36,13 @@ function toDateInputValue(value) {
   return `${y}-${m}-${d}`
 }
 
+const todayStr = toDateInputValue(new Date())
+
+/** Expense date is before today (today itself hasn't passed yet). */
+function isPassed(item) {
+  return Boolean(item.vnd_frequency_value) && item.vnd_frequency_value < todayStr
+}
+
 /** "Y-m-01" / "Y-m-15" -> e.g. "Jan 1 paycheck". */
 function paycheckLabel(paycheckDate) {
   if (!paycheckDate) return ''
@@ -253,6 +260,13 @@ onMounted(loadExpenses)
               >
                 <i class="ph ph-check-circle"></i> Paid
               </span>
+              <span
+                v-if="isPassed(item)"
+                class="inline-flex items-center gap-1 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200"
+                title="This date is before today"
+              >
+                <i class="ph ph-clock-counter-clockwise"></i> Passed
+              </span>
               <span v-if="item.paycheck_date" class="text-xs text-neutral-500">
                 {{ paycheckLabel(item.paycheck_date) }}
               </span>
@@ -347,6 +361,13 @@ onMounted(loadExpenses)
                     <i class="ph ph-check-circle"></i> Paid
                   </span>
                   <span v-else class="text-xs text-neutral-400">Not paid</span>
+                  <span
+                    v-if="isPassed(item)"
+                    class="inline-flex items-center gap-1 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200"
+                    title="This date is before today"
+                  >
+                    <i class="ph ph-clock-counter-clockwise"></i> Passed
+                  </span>
                   <span v-if="item.paycheck_date" class="text-xs text-neutral-500">
                     {{ paycheckLabel(item.paycheck_date) }}
                   </span>
