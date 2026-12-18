@@ -36,6 +36,15 @@ function toDateInputValue(value) {
   return `${y}-${m}-${d}`
 }
 
+/** "Y-m-01" / "Y-m-15" -> e.g. "Jan 1 paycheck". */
+function paycheckLabel(paycheckDate) {
+  if (!paycheckDate) return ''
+  const [y, m, d] = String(paycheckDate).split('-').map(Number)
+  if (!y || !m || !d) return ''
+  const month = new Date(y, m - 1, d).toLocaleString('en-US', { month: 'short' })
+  return `${month} ${d} paycheck`
+}
+
 async function loadExpenses() {
   loading.value = true
   mainError.value = ''
@@ -45,6 +54,7 @@ async function loadExpenses() {
       ...item,
       vnd_frequency_value: toDateInputValue(item.vnd_frequency_value),
       watch_flag: Boolean(item.watch_flag),
+      is_paid: Boolean(item.is_paid),
     }))
   } catch (err) {
     mainError.value = err.response?.data?.message || 'Failed to load expenses.'
@@ -228,8 +238,25 @@ onMounted(loadExpenses)
         <div
           v-for="item in expenses"
           :key="`m-${item.vnd_id}`"
-          class="rounded-xl border border-neutral-200 p-3 dark:border-neutral-600"
+          class="rounded-xl border p-3"
+          :class="
+            item.is_paid
+              ? 'border-success-300 bg-success-50/60 dark:border-success-800 dark:bg-success-900/20'
+              : 'border-neutral-200 dark:border-neutral-600'
+          "
         >
+          <div class="mb-2 flex flex-wrap items-center gap-2">
+              <span
+                v-if="item.is_paid"
+                class="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-900/40 dark:text-success-200"
+                title="Marked paid for this pay period"
+              >
+                <i class="ph ph-check-circle"></i> Paid
+              </span>
+              <span v-if="item.paycheck_date" class="text-xs text-neutral-500">
+                {{ paycheckLabel(item.paycheck_date) }}
+              </span>
+          </div>
           <div class="mb-3 space-y-2">
             <div>
               <label class="mb-1 block text-xs text-neutral-500">Description</label>
@@ -276,6 +303,7 @@ onMounted(loadExpenses)
               <th class="px-4 py-3 font-medium">Description</th>
               <th class="px-4 py-3 font-medium">Date</th>
               <th class="px-4 py-3 font-medium">Amount</th>
+              <th class="px-4 py-3 font-medium">Status</th>
               <th class="px-4 py-3 font-medium">Actions</th>
             </tr>
           </thead>
@@ -284,6 +312,7 @@ onMounted(loadExpenses)
               v-for="item in expenses"
               :key="item.vnd_id"
               class="border-t border-neutral-100 dark:border-neutral-700"
+              :class="{ 'bg-success-50/60 dark:bg-success-900/20': item.is_paid }"
             >
               <td class="px-4 py-3 align-middle">
                 <input
@@ -307,6 +336,21 @@ onMounted(loadExpenses)
                   step="0.01"
                   class="form-control h-10 max-w-[8rem] rounded-lg px-3"
                 />
+              </td>
+              <td class="px-4 py-3 align-middle">
+                <div class="flex flex-col items-start gap-1">
+                  <span
+                    v-if="item.is_paid"
+                    class="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-900/40 dark:text-success-200"
+                    title="Marked paid for this pay period"
+                  >
+                    <i class="ph ph-check-circle"></i> Paid
+                  </span>
+                  <span v-else class="text-xs text-neutral-400">Not paid</span>
+                  <span v-if="item.paycheck_date" class="text-xs text-neutral-500">
+                    {{ paycheckLabel(item.paycheck_date) }}
+                  </span>
+                </div>
               </td>
               <td class="px-4 py-3 align-middle">
                 <button
