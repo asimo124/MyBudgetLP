@@ -26,6 +26,7 @@ import AppleCalendarEventsView from '@/views/AppleCalendarEventsView.vue'
 import GmailBackupView from '@/views/GmailBackupView.vue'
 import GroceryListView from '@/views/GroceryListView.vue'
 import DisposableBalancerView from '@/views/DisposableBalancerView.vue'
+import FoodLogV3View from '@/views/FoodLogV3View.vue'
 import FoodSensitivitiesView from '@/views/FoodSensitivitiesView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import LastTimeView from '@/views/LastTimeView.vue'
@@ -54,6 +55,7 @@ const REAL_VIEWS = {
   'apple-calendar-events': AppleCalendarEventsView,
   'gmail-backup': GmailBackupView,
   'grocery-list': GroceryListView,
+  'food-log-v3': FoodLogV3View,
   'food-sensitivities': FoodSensitivitiesView,
   'last-time-i': LastTimeView,
   'when-should-i': WhenShouldView,
