@@ -20,6 +20,9 @@ const currentPoints = ref(null)
 const loading = ref(true)
 const error = ref('')
 
+/** Worst meals first; the API's title order breaks ties. */
+const mealsByPoints = computed(() => [...meals.value].sort((a, b) => b.points - a.points))
+
 const mealsByType = computed(() =>
   types.value
     .map((type) => ({ ...type, meals: meals.value.filter((m) => m.meal_type_id === type.id) }))
@@ -301,7 +304,7 @@ onMounted(loadAll)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in meals" :key="row.id">
+            <tr v-for="row in mealsByPoints" :key="row.id">
               <td class="text-neutral-900 dark:text-white">{{ row.title }}</td>
               <td>{{ row.meal_type }}</td>
               <td class="font-medium" :class="pointsClass(row.points)">
