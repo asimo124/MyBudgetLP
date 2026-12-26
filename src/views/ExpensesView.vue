@@ -10,6 +10,8 @@ const saving = ref(false)
 const adding = ref(false)
 const mainMsg = ref('')
 const mainError = ref('')
+const addError = ref('')
+const showAddModal = ref(false)
 const tempMsg = ref('')
 const didQueue = ref(false)
 const timesRun = ref(0)
@@ -99,10 +101,21 @@ async function updateAll() {
   }
 }
 
+function openAdd() {
+  addError.value = ''
+  showAddModal.value = true
+}
+
+function closeAdd() {
+  if (adding.value) return
+  showAddModal.value = false
+}
+
 async function addExpense() {
   adding.value = true
   mainMsg.value = ''
   mainError.value = ''
+  addError.value = ''
   try {
     const { data } = await api.post('/api/expenses/create.php', {
       vnd_bill: newExpense.vnd_bill.trim(),
@@ -113,9 +126,10 @@ async function addExpense() {
     newExpense.vnd_bill = ''
     newExpense.vnd_frequency_value = ''
     newExpense.amount = ''
+    showAddModal.value = false
     await loadExpenses()
   } catch (err) {
-    mainError.value = err.response?.data?.message || 'Failed to add expense.'
+    addError.value = err.response?.data?.message || 'Failed to add expense.'
   } finally {
     adding.value = false
   }
@@ -220,7 +234,7 @@ onMounted(loadExpenses)
 </script>
 
 <template>
-  <!-- pb-28 leaves room so the floating job buttons never cover the last form -->
+  <!-- pb-28 leaves room so the floating job buttons never cover the last row -->
   <div class="space-y-4 pb-28">
     <h2 class="text-xl font-semibold text-neutral-900 sm:text-2xl dark:text-white">
       Future Expenses
@@ -252,111 +266,44 @@ onMounted(loadExpenses)
     >
       <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h3 class="text-lg font-semibold text-neutral-900 dark:text-white">Current List</h3>
-        <button
-          type="button"
-          class="rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
-          :disabled="saving || !expenses.length"
-          @click="updateAll"
-        >
-          {{ saving ? 'Updating…' : 'Update All' }}
-        </button>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="flex-1 rounded-xl border border-primary-600 px-4 py-2.5 text-sm font-medium text-primary-600 hover:bg-primary-50 sm:flex-none dark:text-primary-300 dark:hover:bg-dark-3"
+            @click="openAdd"
+          >
+            <i class="ph ph-plus"></i> Create
+          </button>
+          <button
+            type="button"
+            class="flex-1 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-700 sm:flex-none disabled:opacity-60"
+            :disabled="saving || !expenses.length"
+            @click="updateAll"
+          >
+            {{ saving ? 'Updating…' : 'Update All' }}
+          </button>
+        </div>
       </div>
 
-      <div v-if="loading" class="py-8 text-center text-neutral-500">Loading expenses…</div>
+      <div v-if="loading && !expenses.length" class="py-8 text-center text-neutral-500">
+        Loading expenses…
+      </div>
 
       <div v-else-if="!expenses.length" class="py-8 text-center text-neutral-500">
         No future expenses yet.
       </div>
 
-      <!-- Mobile cards -->
-      <div v-else class="space-y-3 md:hidden">
-        <div
-          v-for="item in expenses"
-          :key="`m-${item.vnd_id}`"
-          class="rounded-xl border p-3"
-          :class="
-            item.is_paid
-              ? 'border-success-300 bg-success-50/60 dark:border-success-800 dark:bg-success-900/20'
-              : 'border-neutral-200 dark:border-neutral-600'
-          "
-        >
-          <div class="mb-2 flex flex-wrap items-center gap-2">
-              <span
-                v-if="item.is_paid"
-                class="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-900/40 dark:text-success-200"
-                title="Marked paid for this pay period"
-              >
-                <i class="ph ph-check-circle"></i> Paid
-              </span>
-              <span
-                v-if="isPassed(item)"
-                class="inline-flex items-center gap-1 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200"
-                title="This date is before today"
-              >
-                <i class="ph ph-clock-counter-clockwise"></i> Passed
-              </span>
-              <span v-if="item.paycheck_date" class="text-xs text-neutral-500">
-                {{ paycheckLabel(item.paycheck_date) }}
-              </span>
-          </div>
-          <div v-if="item.is_paid" class="mb-3 flex items-center justify-between gap-3">
-            <span class="text-xs text-neutral-500">Unmark later</span>
-            <ToggleSwitch
-              :model-value="item.unmark_later"
-              :disabled="savingUnmarkLater.has(item.vnd_id)"
-              label="Unmark later"
-              @update:model-value="toggleUnmarkLater(item, $event)"
-            />
-          </div>
-          <div class="mb-3 space-y-2">
-            <div>
-              <label class="mb-1 block text-xs text-neutral-500">Description</label>
-              <input
-                v-model="item.vnd_bill"
-                type="text"
-                required
-                class="form-control h-10 rounded-lg px-3 text-sm font-semibold"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-neutral-500">Date</label>
-              <input
-                v-model="item.vnd_frequency_value"
-                type="date"
-                class="form-control h-10 rounded-lg px-3 text-sm"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-neutral-500">Amount</label>
-              <input
-                v-model="item.amount"
-                type="number"
-                step="0.01"
-                class="form-control h-10 rounded-lg px-3 text-sm"
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            class="w-full rounded-lg bg-danger-600 px-3 py-2 text-xs font-medium text-white hover:bg-danger-700"
-            @click="openDelete(item)"
-          >
-            Delete
-          </button>
-        </div>
-      </div>
-
-      <!-- Desktop table -->
-      <div v-if="expenses.length" class="hidden overflow-x-auto md:block">
+      <!-- Phones get tighter cells; the last columns scroll sideways -->
+      <div v-else class="overflow-x-auto">
         <table class="min-w-full text-left text-sm">
           <thead class="bg-neutral-50 text-neutral-600 dark:bg-dark-3 dark:text-neutral-300">
             <tr>
-              <th class="px-4 py-3 font-medium">Description</th>
-              <th class="px-4 py-3 font-medium">Date</th>
-              <th class="px-4 py-3 font-medium">Amount</th>
-              <th class="px-4 py-3 font-medium">Status</th>
-              <th class="px-4 py-3 font-medium">Unmark Later</th>
-              <th class="px-4 py-3 font-medium">Actions</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Description</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Date</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Amount</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Status</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Unmark Later</th>
+              <th class="whitespace-nowrap px-1.5 py-3 font-medium md:px-4">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -366,31 +313,31 @@ onMounted(loadExpenses)
               class="border-t border-neutral-100 dark:border-neutral-700"
               :class="{ 'bg-success-50/60 dark:bg-success-900/20': item.is_paid }"
             >
-              <td class="px-4 py-3 align-middle">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
                 <input
                   v-model="item.vnd_bill"
                   type="text"
                   required
-                  class="form-control h-10 min-w-[12rem] rounded-lg px-3 font-medium"
+                  class="form-control h-10 min-w-[8rem] rounded-lg px-3 font-medium max-md:!px-2 md:min-w-[12rem]"
                 />
               </td>
-              <td class="px-4 py-3 align-middle">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
                 <input
                   v-model="item.vnd_frequency_value"
                   type="date"
-                  class="form-control h-10 max-w-[11rem] rounded-lg px-3"
+                  class="form-control h-10 min-w-[8.5rem] max-w-[11rem] rounded-lg px-3 max-md:!px-2"
                 />
               </td>
-              <td class="px-4 py-3 align-middle">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
                 <input
                   v-model="item.amount"
                   type="number"
                   step="0.01"
-                  class="form-control h-10 max-w-[8rem] rounded-lg px-3"
+                  class="form-control h-10 min-w-[5.125rem] max-w-[8rem] rounded-lg px-3 max-md:!px-2"
                 />
               </td>
-              <td class="px-4 py-3 align-middle">
-                <div class="flex flex-col items-start gap-1">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
+                <div class="flex flex-col items-start gap-1 whitespace-nowrap">
                   <span
                     v-if="item.is_paid"
                     class="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-900/40 dark:text-success-200"
@@ -411,7 +358,7 @@ onMounted(loadExpenses)
                   </span>
                 </div>
               </td>
-              <td class="px-4 py-3 align-middle">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
                 <ToggleSwitch
                   v-if="item.is_paid"
                   :model-value="item.unmark_later"
@@ -420,7 +367,7 @@ onMounted(loadExpenses)
                   @update:model-value="toggleUnmarkLater(item, $event)"
                 />
               </td>
-              <td class="px-4 py-3 align-middle">
+              <td class="px-1.5 py-2 align-middle md:px-4 md:py-3">
                 <button
                   type="button"
                   class="rounded-lg bg-danger-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-danger-700"
@@ -436,60 +383,89 @@ onMounted(loadExpenses)
     </div>
 
     <div
-      class="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5 dark:border-neutral-600 dark:bg-dark-2"
+      v-if="showAddModal"
+      class="fixed inset-0 z-50 !mt-0 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      @click.self="closeAdd"
+      @keydown.esc="closeAdd"
     >
-      <h3 class="mb-4 text-lg font-semibold text-neutral-900 dark:text-white">
-        Add Future Expense
-      </h3>
-      <form class="space-y-4" @submit.prevent="addExpense">
-        <div class="grid gap-4 sm:grid-cols-3">
-          <div class="sm:col-span-1">
-            <label class="mb-1.5 block text-sm font-medium" for="vnd_bill">Desc</label>
-            <input
-              id="vnd_bill"
-              v-model="newExpense.vnd_bill"
-              type="text"
-              required
-              class="form-control h-11 rounded-xl px-3"
-              placeholder="Description"
-            />
-          </div>
-          <div>
-            <label class="mb-1.5 block text-sm font-medium" for="vnd_frequency_value">Date</label>
-            <input
-              id="vnd_frequency_value"
-              v-model="newExpense.vnd_frequency_value"
-              type="date"
-              required
-              class="form-control h-11 rounded-xl px-3"
-            />
-          </div>
-          <div>
-            <label class="mb-1.5 block text-sm font-medium" for="amount">Amount</label>
-            <input
-              id="amount"
-              v-model="newExpense.amount"
-              type="number"
-              step="0.01"
-              required
-              class="form-control h-11 rounded-xl px-3"
-              placeholder="0.00"
-            />
-          </div>
-        </div>
-        <button
-          type="submit"
-          class="w-full rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700 sm:w-auto disabled:opacity-60"
-          :disabled="adding"
+      <div
+        class="max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-2"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-expense-title"
+      >
+        <h3
+          id="add-expense-title"
+          class="mb-4 text-lg font-semibold text-neutral-900 dark:text-white"
         >
-          {{ adding ? 'Adding…' : 'Add' }}
-        </button>
-      </form>
+          Add Future Expense
+        </h3>
+        <div
+          v-if="addError"
+          class="mb-4 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200"
+        >
+          {{ addError }}
+        </div>
+        <form class="space-y-6" @submit.prevent="addExpense">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-sm font-medium" for="vnd_bill">Desc</label>
+              <input
+                id="vnd_bill"
+                v-model="newExpense.vnd_bill"
+                type="text"
+                required
+                class="form-control h-11 rounded-xl px-3"
+                placeholder="Description"
+              />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium" for="vnd_frequency_value">Date</label>
+              <input
+                id="vnd_frequency_value"
+                v-model="newExpense.vnd_frequency_value"
+                type="date"
+                required
+                class="form-control h-11 rounded-xl px-3"
+              />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium" for="amount">Amount</label>
+              <input
+                id="amount"
+                v-model="newExpense.amount"
+                type="number"
+                step="0.01"
+                required
+                class="form-control h-11 rounded-xl px-3"
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              class="rounded-xl border border-neutral-300 px-4 py-2.5 text-sm dark:border-neutral-600"
+              :disabled="adding"
+              @click="closeAdd"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+              :disabled="adding"
+            >
+              {{ adding ? 'Adding…' : 'Add' }}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <div
       v-if="showDeleteModal"
-      class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      class="fixed inset-0 z-50 !mt-0 flex items-end justify-center bg-black/50 p-4 sm:items-center"
       @click.self="closeDelete"
     >
       <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-2">
