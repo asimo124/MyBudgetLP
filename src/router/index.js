@@ -32,6 +32,7 @@ import SettingsView from '@/views/SettingsView.vue'
 import LastTimeView from '@/views/LastTimeView.vue'
 import WhenShouldView from '@/views/WhenShouldView.vue'
 import SynchronyPendingView from '@/views/SynchronyPendingView.vue'
+import PendingBalancesView from '@/views/PendingBalancesView.vue'
 
 function slugToName(path) {
   return path.replace(/^\//, '').replace(/\//g, '-')
@@ -60,6 +61,7 @@ const REAL_VIEWS = {
   'last-time-i': LastTimeView,
   'when-should-i': WhenShouldView,
   'synchrony-pending': SynchronyPendingView,
+  'pending-balances': PendingBalancesView,
   settings: SettingsView,
 }
 
