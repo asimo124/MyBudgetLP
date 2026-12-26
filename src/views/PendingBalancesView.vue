@@ -1,11 +1,38 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import api from '@/api/client'
 import { formatMoney } from '@/utils/synchronyPending'
+import {
+  balanceAfterRefund,
+  loadExpectedRefunds,
+  parseRefund,
+  saveExpectedRefunds,
+} from '@/utils/expectedRefunds'
 
 const summary = ref(null)
 const loading = ref(true)
 const error = ref('')
+const refunds = ref(loadExpectedRefunds())
+
+watch(refunds, saveExpectedRefunds, { deep: true })
+
+function refundKey(account) {
+  return account.account_numbers[0]
+}
+
+function refundFor(account) {
+  return parseRefund(refunds.value[refundKey(account)])
+}
+
+// A card balance below zero is money the card owes you.
+function balanceKind(account, balance) {
+  if (account.type === 'cash') return 'available'
+  return balance < 0 ? 'credit' : 'owed'
+}
+
+function formatBalance(account, balance) {
+  return formatMoney(account.type === 'cash' ? balance : Math.abs(balance))
+}
 
 async function load() {
   loading.value = true
@@ -72,20 +99,64 @@ onMounted(load)
               {{ account.account_numbers.join(' / ') }}
             </p>
           </div>
-          <div class="text-right">
-            <p class="text-sm text-gray-500 dark:text-gray-400">
-              Current balance ({{ account.type === 'cash' ? 'available' : 'owed' }})
-            </p>
-            <p
-              v-if="account.balance !== null"
-              class="text-2xl font-semibold text-gray-900 dark:text-white"
-            >
-              {{ formatMoney(account.balance) }}
-            </p>
-            <p v-else class="text-sm text-red-600 dark:text-red-400">
-              Unavailable: the last upload is missing this account's early history.
-            </p>
+          <div class="flex flex-wrap gap-x-6 gap-y-2 sm:text-right">
+            <div>
+              <p class="text-sm text-gray-500 dark:text-gray-400">
+                Current balance
+                <template v-if="account.balance !== null">({{ balanceKind(account, account.balance) }})</template>
+              </p>
+              <p
+                v-if="account.balance !== null"
+                class="text-2xl font-semibold text-gray-900 dark:text-white"
+              >
+                {{ formatBalance(account, account.balance) }}
+              </p>
+              <p v-else class="text-sm text-red-600 dark:text-red-400">
+                Unavailable: the last upload is missing this account's early history.
+              </p>
+            </div>
+            <div v-if="account.balance !== null && refundFor(account)">
+              <p class="text-sm text-gray-500 dark:text-gray-400">
+                After refunds ({{ balanceKind(account, balanceAfterRefund(account, refundFor(account))) }})
+              </p>
+              <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
+                {{ formatBalance(account, balanceAfterRefund(account, refundFor(account))) }}
+              </p>
+            </div>
           </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label
+            :for="`refund-${refundKey(account)}`"
+            class="text-sm text-gray-600 dark:text-gray-400"
+          >
+            Expected refund
+          </label>
+          <div class="relative w-40">
+            <input
+              :id="`refund-${refundKey(account)}`"
+              v-model.trim="refunds[refundKey(account)]"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="0.00"
+              class="form-input w-full pr-9"
+              :aria-invalid="refundFor(account) === null"
+            />
+            <button
+              v-if="refunds[refundKey(account)]"
+              type="button"
+              class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+              :aria-label="`Clear expected refund for ${account.name}`"
+              @click="refunds[refundKey(account)] = ''"
+            >
+              ×
+            </button>
+          </div>
+          <p v-if="refundFor(account) === null" class="text-sm text-red-600 dark:text-red-400">
+            Enter an amount like 25.50.
+          </p>
         </div>
 
         <div class="card overflow-hidden">
