@@ -9,15 +9,16 @@ import {
   parseRefund,
   saveExpectedRefunds,
 } from '@/utils/expectedRefunds'
-
-const DAYS_SHOWN = 4
+import { DAY_OPTIONS, loadDays, saveDays } from '@/utils/pendingBalanceDays'
 
 const summary = ref(null)
 const loading = ref(true)
 const error = ref('')
 const refunds = ref(loadExpectedRefunds())
+const days = ref(loadDays())
 
 watch(refunds, saveExpectedRefunds, { deep: true })
+watch(days, saveDays)
 
 function refundKey(account) {
   return account.account_numbers[0]
@@ -43,7 +44,7 @@ const accounts = computed(() => summary.value?.accounts ?? [])
 const firstDay = computed(() => {
   if (!summary.value?.week_end) return ''
   const day = new Date(`${summary.value.week_end}T00:00:00Z`)
-  day.setUTCDate(day.getUTCDate() - (DAYS_SHOWN - 1))
+  day.setUTCDate(day.getUTCDate() - (days.value - 1))
   return day.toISOString().slice(0, 10)
 })
 
@@ -96,6 +97,14 @@ onMounted(load)
           {{ formatDate(firstDay) }} – {{ formatDate(summary.week_end) }}. Negative amounts are
           money in.
         </p>
+        <div v-if="summary?.uploaded_at" class="mt-3 flex items-center gap-2">
+          <label for="days-shown" class="text-sm text-gray-600 dark:text-gray-400">Show last</label>
+          <div class="w-28">
+            <select id="days-shown" v-model="days" class="form-input w-full">
+              <option v-for="option in DAY_OPTIONS" :key="option" :value="option">{{ option }} days</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div v-if="summary?.uploaded_at" class="card shrink-0 p-4 sm:text-right">
         <div v-if="hasAllBalances" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
@@ -224,7 +233,7 @@ onMounted(load)
               <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                 <tr v-if="!recentTransactions(account).length">
                   <td colspan="5" class="px-3 py-6 text-center text-sm italic text-gray-500">
-                    No transactions in these {{ DAYS_SHOWN }} days.
+                    No transactions in these {{ days }} days.
                   </td>
                 </tr>
                 <tr v-for="(t, index) in recentTransactions(account)" :key="index">
