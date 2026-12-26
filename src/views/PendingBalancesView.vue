@@ -1,13 +1,16 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api/client'
 import { formatMoney } from '@/utils/synchronyPending'
 import {
   balanceAfterRefund,
+  currentFunds,
   loadExpectedRefunds,
   parseRefund,
   saveExpectedRefunds,
 } from '@/utils/expectedRefunds'
+
+const DAYS_SHOWN = 4
 
 const summary = ref(null)
 const loading = ref(true)
@@ -33,6 +36,27 @@ function balanceKind(account, balance) {
 function formatBalance(account, balance) {
   return formatMoney(account.type === 'cash' ? balance : Math.abs(balance))
 }
+
+const accounts = computed(() => summary.value?.accounts ?? [])
+
+// The API sends the latest week; its last day is the newest transaction in the file.
+const firstDay = computed(() => {
+  if (!summary.value?.week_end) return ''
+  const day = new Date(`${summary.value.week_end}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() - (DAYS_SHOWN - 1))
+  return day.toISOString().slice(0, 10)
+})
+
+function recentTransactions(account) {
+  return account.transactions.filter((t) => t.date >= firstDay.value)
+}
+
+const hasAllBalances = computed(() => accounts.value.every((a) => a.balance !== null))
+const hasRefunds = computed(() => accounts.value.some((a) => refundFor(a)))
+const funds = computed(() => currentFunds(accounts.value, (a) => a.balance))
+const fundsAfterRefunds = computed(() =>
+  currentFunds(accounts.value, (a) => balanceAfterRefund(a, refundFor(a) ?? 0))
+)
 
 async function load() {
   loading.value = true
@@ -64,13 +88,34 @@ onMounted(load)
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Pending Balances</h1>
-      <p v-if="summary?.uploaded_at" class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        From the Rocket Money file uploaded {{ formatUploaded(summary.uploaded_at) }}. Showing
-        {{ formatDate(summary.week_start) }} – {{ formatDate(summary.week_end) }}. Negative amounts
-        are money in.
-      </p>
+    <div class="flex flex-col items-start justify-between gap-x-6 gap-y-3 sm:flex-row">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Pending Balances</h1>
+        <p v-if="summary?.uploaded_at" class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          From the Rocket Money file uploaded {{ formatUploaded(summary.uploaded_at) }}. Showing
+          {{ formatDate(firstDay) }} – {{ formatDate(summary.week_end) }}. Negative amounts are
+          money in.
+        </p>
+      </div>
+      <div v-if="summary?.uploaded_at" class="card shrink-0 p-4 sm:text-right">
+        <div v-if="hasAllBalances" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
+          <div>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Current Funds</p>
+            <p class="text-2xl font-semibold text-gray-900 dark:text-white">{{ formatMoney(funds) }}</p>
+          </div>
+          <div v-if="hasRefunds">
+            <p class="text-sm text-gray-500 dark:text-gray-400">After refunds</p>
+            <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
+              {{ formatMoney(fundsAfterRefunds) }}
+            </p>
+          </div>
+        </div>
+        <template v-else>
+          <p class="text-sm text-gray-500 dark:text-gray-400">Current Funds</p>
+          <p class="text-sm text-red-600 dark:text-red-400">Unavailable: a balance is missing.</p>
+        </template>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Chase Debit plus card credits</p>
+      </div>
     </div>
 
     <div
@@ -91,7 +136,7 @@ onMounted(load)
     </p>
 
     <template v-else-if="summary">
-      <section v-for="account in summary.accounts" :key="account.name" class="space-y-3">
+      <section v-for="account in accounts" :key="account.name" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ account.name }}</h2>
@@ -177,12 +222,12 @@ onMounted(load)
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                <tr v-if="!account.transactions.length">
+                <tr v-if="!recentTransactions(account).length">
                   <td colspan="5" class="px-3 py-6 text-center text-sm italic text-gray-500">
-                    No transactions this week.
+                    No transactions in these {{ DAYS_SHOWN }} days.
                   </td>
                 </tr>
-                <tr v-for="(t, index) in account.transactions" :key="index">
+                <tr v-for="(t, index) in recentTransactions(account)" :key="index">
                   <td class="whitespace-nowrap px-3 py-2 text-sm text-gray-700 dark:text-gray-300">
                     {{ formatDate(t.date) }}
                     <span

@@ -31,3 +31,13 @@ export function balanceAfterRefund(account, refund) {
   const change = account.type === 'cash' ? refund : -refund
   return Math.round((account.balance + change) * 100) / 100
 }
+
+/** Cash plus any card credit (a card balance below zero); money owed is left out. */
+export function currentFunds(accounts, balanceOf) {
+  const cents = accounts.reduce((sum, account) => {
+    const balance = balanceOf(account)
+    const funds = account.type === 'cash' ? balance : Math.max(0, -balance)
+    return sum + Math.round(funds * 100)
+  }, 0)
+  return cents / 100
+}
