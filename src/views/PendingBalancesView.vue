@@ -83,6 +83,14 @@ const owedAfterRefunds = computed(() =>
   totalOwed(cards.value, (a) => balanceAfterRefund(a, refundFor(a) ?? 0))
 )
 
+// Null until there is an amount to subtract from and every card has a balance.
+const disposableAfterOwed = computed(() => {
+  if (!disposable.value || disposableInvalid.value) return null
+  if (!summary.value?.uploaded_at || !hasCardBalances.value) return null
+  const cents = Math.round(parseDisposable(disposable.value) * 100)
+  return (cents - Math.round(owedAfterRefunds.value * 100)) / 100
+})
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -210,6 +218,19 @@ onMounted(load)
           <p v-if="disposableInvalid" class="mt-1 text-sm text-red-600 dark:text-red-400">
             Enter an amount like 25.50.
           </p>
+          <div v-if="disposableAfterOwed !== null" class="mt-3">
+            <p class="text-sm text-gray-500 dark:text-gray-400">After pending owed</p>
+            <p
+              class="text-2xl font-semibold"
+              :class="
+                disposableAfterOwed < 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-gray-900 dark:text-white'
+              "
+            >
+              {{ formatMoney(disposableAfterOwed) }}
+            </p>
+          </div>
         </div>
       </div>
     </div>
