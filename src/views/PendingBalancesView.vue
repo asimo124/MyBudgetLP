@@ -9,6 +9,13 @@ import {
   parseRefund,
   saveExpectedRefunds,
 } from '@/utils/expectedRefunds'
+import {
+  DISPOSABLE_STEP,
+  loadDisposable,
+  parseDisposable,
+  saveDisposable,
+  stepDisposable,
+} from '@/utils/currentDisposable'
 import { DAY_OPTIONS, loadDays, saveDays } from '@/utils/pendingBalanceDays'
 
 const summary = ref(null)
@@ -16,9 +23,17 @@ const loading = ref(true)
 const error = ref('')
 const refunds = ref(loadExpectedRefunds())
 const days = ref(loadDays())
+const disposable = ref(loadDisposable())
 
 watch(refunds, saveExpectedRefunds, { deep: true })
 watch(days, saveDays)
+watch(disposable, saveDisposable)
+
+const disposableInvalid = computed(() => parseDisposable(disposable.value) === null)
+
+function changeDisposable(change) {
+  disposable.value = stepDisposable(disposable.value, change)
+}
 
 function refundKey(account) {
   return account.account_numbers[0]
@@ -106,24 +121,68 @@ onMounted(load)
           </div>
         </div>
       </div>
-      <div v-if="summary?.uploaded_at" class="card shrink-0 p-4 sm:text-right">
-        <div v-if="hasAllBalances" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
-          <div>
+      <div class="shrink-0 space-y-3">
+        <div v-if="summary?.uploaded_at" class="card p-4 sm:text-right">
+          <div v-if="hasAllBalances" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
+            <div>
+              <p class="text-sm text-gray-500 dark:text-gray-400">Current Funds</p>
+              <p class="text-2xl font-semibold text-gray-900 dark:text-white">{{ formatMoney(funds) }}</p>
+            </div>
+            <div v-if="hasRefunds">
+              <p class="text-sm text-gray-500 dark:text-gray-400">After refunds</p>
+              <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
+                {{ formatMoney(fundsAfterRefunds) }}
+              </p>
+            </div>
+          </div>
+          <template v-else>
             <p class="text-sm text-gray-500 dark:text-gray-400">Current Funds</p>
-            <p class="text-2xl font-semibold text-gray-900 dark:text-white">{{ formatMoney(funds) }}</p>
-          </div>
-          <div v-if="hasRefunds">
-            <p class="text-sm text-gray-500 dark:text-gray-400">After refunds</p>
-            <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
-              {{ formatMoney(fundsAfterRefunds) }}
-            </p>
-          </div>
+            <p class="text-sm text-red-600 dark:text-red-400">Unavailable: a balance is missing.</p>
+          </template>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Chase Debit plus card credits</p>
         </div>
-        <template v-else>
-          <p class="text-sm text-gray-500 dark:text-gray-400">Current Funds</p>
-          <p class="text-sm text-red-600 dark:text-red-400">Unavailable: a balance is missing.</p>
-        </template>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Chase Debit plus card credits</p>
+        <div class="card p-4 sm:text-right">
+          <label for="current-disposable" class="text-sm text-gray-500 dark:text-gray-400">
+            Current Disposable
+          </label>
+          <div class="mt-1 flex items-center gap-2 sm:justify-end">
+            <button
+              type="button"
+              class="h-10 w-10 shrink-0 rounded-lg border border-neutral-300 bg-white text-lg leading-none text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-neutral-600 dark:bg-dark-2 dark:text-gray-200 dark:hover:bg-dark-3"
+              :aria-label="`Subtract ${DISPOSABLE_STEP}`"
+              :disabled="disposableInvalid"
+              @click="changeDisposable(-DISPOSABLE_STEP)"
+            >
+              −
+            </button>
+            <div class="w-28">
+              <input
+                id="current-disposable"
+                v-model.trim="disposable"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="0.00"
+                class="form-input h-10 w-full text-center"
+                :aria-invalid="disposableInvalid"
+                @keydown.up.prevent="changeDisposable(DISPOSABLE_STEP)"
+                @keydown.down.prevent="changeDisposable(-DISPOSABLE_STEP)"
+              />
+            </div>
+            <button
+              type="button"
+              class="h-10 w-10 shrink-0 rounded-lg border border-neutral-300 bg-white text-lg leading-none text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-neutral-600 dark:bg-dark-2 dark:text-gray-200 dark:hover:bg-dark-3"
+              :aria-label="`Add ${DISPOSABLE_STEP}`"
+              :disabled="disposableInvalid"
+              @click="changeDisposable(DISPOSABLE_STEP)"
+            >
+              +
+            </button>
+          </div>
+          <p v-if="disposableInvalid" class="mt-1 text-sm text-red-600 dark:text-red-400">
+            Enter an amount like 25.50.
+          </p>
+        </div>
       </div>
     </div>
 
