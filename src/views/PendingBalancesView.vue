@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api/client'
+import AddExpenseModal from '@/components/AddExpenseModal.vue'
 import { formatMoney } from '@/utils/synchronyPending'
 import {
   balanceAfterRefund,
@@ -25,6 +26,8 @@ const error = ref('')
 const refunds = ref(loadExpectedRefunds())
 const days = ref(loadDays())
 const disposable = ref(loadDisposable())
+const showAddExpense = ref(false)
+const expenseMessage = ref('')
 
 watch(refunds, saveExpectedRefunds, { deep: true })
 watch(days, saveDays)
@@ -34,6 +37,17 @@ const disposableInvalid = computed(() => parseDisposable(disposable.value) === n
 
 function changeDisposable(change) {
   disposable.value = stepDisposable(disposable.value, change)
+}
+
+const HEB_ACCOUNT = '9063'
+
+function isHeb(account) {
+  return account.account_numbers.includes(HEB_ACCOUNT)
+}
+
+function openAddExpense() {
+  expenseMessage.value = ''
+  showAddExpense.value = true
 }
 
 function refundKey(account) {
@@ -256,7 +270,17 @@ onMounted(load)
       <section v-for="account in accounts" :key="account.name" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ account.name }}</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ account.name }}</h2>
+              <button
+                v-if="isHeb(account)"
+                type="button"
+                class="rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
+                @click="openAddExpense"
+              >
+                Create Expense
+              </button>
+            </div>
             <p class="text-sm text-gray-500 dark:text-gray-400">
               {{ account.account_numbers.join(' / ') }}
             </p>
@@ -287,6 +311,14 @@ onMounted(load)
             </div>
           </div>
         </div>
+
+        <p
+          v-if="isHeb(account) && expenseMessage"
+          role="status"
+          class="text-sm text-green-600 dark:text-green-400"
+        >
+          {{ expenseMessage }}
+        </p>
 
         <div class="flex flex-wrap items-center gap-2">
           <label
@@ -380,5 +412,7 @@ onMounted(load)
         </div>
       </section>
     </template>
+
+    <AddExpenseModal v-model:open="showAddExpense" @created="expenseMessage = $event" />
   </div>
 </template>
