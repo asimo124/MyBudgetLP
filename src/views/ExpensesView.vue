@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import api from '@/api/client'
 import AddExpenseModal from '@/components/AddExpenseModal.vue'
 import FloatingJobButtons from '@/components/FloatingJobButtons.vue'
+import { useDateJob } from '@/composables/useDateJob'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 
 const expenses = ref([])
@@ -10,10 +11,8 @@ const loading = ref(false)
 const saving = ref(false)
 const mainMsg = ref('')
 const mainError = ref('')
+const { tempMsg, didQueue, queueDateJob } = useDateJob({ message: mainMsg, error: mainError })
 const showAddModal = ref(false)
-const tempMsg = ref('')
-const didQueue = ref(false)
-const timesRun = ref(0)
 const deleteId = ref(null)
 const showDeleteModal = ref(false)
 
@@ -146,52 +145,6 @@ async function confirmDelete() {
     await loadExpenses()
   } catch (err) {
     mainError.value = err.response?.data?.message || 'Failed to delete expense.'
-  }
-}
-
-async function queueDateJob(testMode) {
-  mainMsg.value = ''
-  mainError.value = ''
-  tempMsg.value = 'Queueing job...'
-  didQueue.value = true
-  timesRun.value = 0
-  try {
-    const { data } = await api.get(`/api/queue_date_job.php?test_mode=${testMode}`)
-    if (data?.return_status === 'success') {
-      checkJobsDone()
-    } else {
-      tempMsg.value = ''
-      mainError.value = data?.error || 'Error queueing job.'
-      didQueue.value = false
-    }
-  } catch (err) {
-    tempMsg.value = ''
-    mainError.value = err.response?.data?.message || 'Error queueing job.'
-    didQueue.value = false
-  }
-}
-
-async function checkJobsDone() {
-  if (!didQueue.value) return
-  try {
-    const { data } = await api.get('/api/check_date_job_done.php')
-    if (data?.return_status === 'done') {
-      tempMsg.value = ''
-      mainMsg.value = 'All jobs completed.'
-      mainError.value = ''
-      didQueue.value = false
-    } else {
-      setTimeout(checkJobsDone, 5000)
-    }
-  } catch {
-    if (timesRun.value > 12) {
-      mainError.value = 'Error checking job status. Please try again later.'
-      tempMsg.value = ''
-      didQueue.value = false
-      return
-    }
-    timesRun.value += 1
-    setTimeout(checkJobsDone, 5000)
   }
 }
 

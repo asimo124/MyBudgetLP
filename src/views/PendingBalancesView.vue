@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api/client'
 import AddExpenseModal from '@/components/AddExpenseModal.vue'
+import FloatingJobButtons from '@/components/FloatingJobButtons.vue'
+import { useDateJob } from '@/composables/useDateJob'
 import { formatMoney } from '@/utils/synchronyPending'
 import {
   balanceAfterRefund,
@@ -24,6 +26,8 @@ import { DAY_OPTIONS, loadDays, saveDays } from '@/utils/pendingBalanceDays'
 const summary = ref(null)
 const loading = ref(true)
 const error = ref('')
+const jobMessage = ref('')
+const { tempMsg, didQueue, queueDateJob } = useDateJob({ message: jobMessage, error })
 const refunds = ref(loadExpectedRefunds())
 const days = ref(loadDays())
 const disposable = ref(loadDisposable())
@@ -137,7 +141,27 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- pb-28 leaves room so the floating job buttons never cover the last row -->
+  <div class="space-y-6 pb-28">
+    <div
+      v-if="error"
+      class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
+    >
+      {{ error }}
+    </div>
+    <div
+      v-if="jobMessage"
+      class="rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-800 dark:bg-success-900/30 dark:text-success-200"
+    >
+      {{ jobMessage }}
+    </div>
+    <div
+      v-if="tempMsg"
+      class="rounded-lg border border-info-200 bg-info-50 px-4 py-3 text-sm text-info-700 dark:border-info-800 dark:bg-info-900/30 dark:text-info-200"
+    >
+      {{ tempMsg }}
+    </div>
+
     <div class="flex flex-col items-start justify-between gap-x-6 gap-y-3 sm:flex-row">
       <div class="min-w-0">
         <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">Pending Balances</h1>
@@ -250,13 +274,6 @@ onMounted(load)
           </div>
         </div>
       </div>
-    </div>
-
-    <div
-      v-if="error"
-      class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
-    >
-      {{ error }}
     </div>
 
     <p v-if="loading" class="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
@@ -415,6 +432,8 @@ onMounted(load)
         </div>
       </section>
     </template>
+
+    <FloatingJobButtons :disabled="didQueue" @run="queueDateJob" />
 
     <AddExpenseModal
       v-model:open="showAddExpense"
