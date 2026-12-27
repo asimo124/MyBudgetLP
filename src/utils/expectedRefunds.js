@@ -41,3 +41,11 @@ export function currentFunds(accounts, balanceOf) {
   }, 0)
   return cents / 100
 }
+
+/** What all the cards owe together; card credits lower it, so it can go below zero. */
+export function totalOwed(accounts, balanceOf) {
+  const cents = accounts
+    .filter((account) => account.type === 'credit')
+    .reduce((sum, account) => sum + Math.round(balanceOf(account) * 100), 0)
+  return cents / 100
+}

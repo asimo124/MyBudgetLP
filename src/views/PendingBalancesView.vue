@@ -8,6 +8,7 @@ import {
   loadExpectedRefunds,
   parseRefund,
   saveExpectedRefunds,
+  totalOwed,
 } from '@/utils/expectedRefunds'
 import {
   DISPOSABLE_STEP,
@@ -72,6 +73,14 @@ const hasRefunds = computed(() => accounts.value.some((a) => refundFor(a)))
 const funds = computed(() => currentFunds(accounts.value, (a) => a.balance))
 const fundsAfterRefunds = computed(() =>
   currentFunds(accounts.value, (a) => balanceAfterRefund(a, refundFor(a) ?? 0))
+)
+
+const cards = computed(() => accounts.value.filter((a) => a.type === 'credit'))
+const hasCardBalances = computed(() => cards.value.every((a) => a.balance !== null))
+const hasCardRefunds = computed(() => cards.value.some((a) => refundFor(a)))
+const owed = computed(() => totalOwed(cards.value, (a) => a.balance))
+const owedAfterRefunds = computed(() =>
+  totalOwed(cards.value, (a) => balanceAfterRefund(a, refundFor(a) ?? 0))
 )
 
 async function load() {
@@ -140,6 +149,25 @@ onMounted(load)
             <p class="text-sm text-red-600 dark:text-red-400">Unavailable: a balance is missing.</p>
           </template>
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Chase Debit plus card credits</p>
+        </div>
+        <div v-if="summary?.uploaded_at" class="card p-4 sm:text-right">
+          <div v-if="hasCardBalances" class="flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
+            <div>
+              <p class="text-sm text-gray-500 dark:text-gray-400">Total Pending Owed</p>
+              <p class="text-2xl font-semibold text-gray-900 dark:text-white">{{ formatMoney(owed) }}</p>
+            </div>
+            <div v-if="hasCardRefunds">
+              <p class="text-sm text-gray-500 dark:text-gray-400">After adjustments</p>
+              <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
+                {{ formatMoney(owedAfterRefunds) }}
+              </p>
+            </div>
+          </div>
+          <template v-else>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Total Pending Owed</p>
+            <p class="text-sm text-red-600 dark:text-red-400">Unavailable: a balance is missing.</p>
+          </template>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">All cards, minus any credits</p>
         </div>
         <div class="card p-4 sm:text-right">
           <label for="current-disposable" class="text-sm text-gray-500 dark:text-gray-400">
