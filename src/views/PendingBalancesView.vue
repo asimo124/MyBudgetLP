@@ -21,6 +21,7 @@ import {
   stepDisposable,
 } from '@/utils/currentDisposable'
 import { defaultExpenseDate } from '@/utils/expenseDate'
+import { recommendedPayments } from '@/utils/recommendedPayments'
 import { DAY_OPTIONS, loadDays, saveDays } from '@/utils/pendingBalanceDays'
 
 const summary = ref(null)
@@ -110,6 +111,17 @@ const disposableAfterOwed = computed(() => {
   if (!summary.value?.uploaded_at || !hasCardBalances.value) return null
   const cents = Math.round(parseDisposable(disposable.value) * 100)
   return (cents - Math.round(owedAfterRefunds.value * 100)) / 100
+})
+
+// Payment per card, keyed like refunds; empty when disposable covers every card.
+const paymentByCard = computed(() => {
+  if (!disposable.value || disposableInvalid.value || !hasCardBalances.value) return {}
+  const payments = recommendedPayments(
+    cards.value.map((a) => balanceAfterRefund(a, refundFor(a) ?? 0)),
+    parseDisposable(disposable.value)
+  )
+  if (!payments) return {}
+  return Object.fromEntries(cards.value.map((a, index) => [refundKey(a), payments[index]]))
 })
 
 async function load() {
@@ -300,6 +312,15 @@ onMounted(load)
               >
                 Create Expense
               </button>
+              <p
+                v-if="paymentByCard[refundKey(account)] !== undefined"
+                class="text-sm text-gray-600 dark:text-gray-400"
+              >
+                Recommended Payment
+                <span class="text-base font-semibold text-primary-600 dark:text-primary-300">
+                  {{ formatMoney(paymentByCard[refundKey(account)]) }}
+                </span>
+              </p>
             </div>
             <p class="text-sm text-gray-500 dark:text-gray-400">
               {{ account.account_numbers.join(' / ') }}
