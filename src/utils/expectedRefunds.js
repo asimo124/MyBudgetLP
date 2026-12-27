@@ -19,14 +19,14 @@ export function saveExpectedRefunds(refunds) {
   }
 }
 
-/** Dollars, 0 when blank, or null when the text is not a positive amount. */
+/** Dollars, 0 when blank, or null when the text is not an amount. May be negative. */
 export function parseRefund(text) {
   const cleaned = String(text ?? '').replace(/[$,\s]/g, '')
   if (!cleaned) return 0
-  return /^(\d+\.?\d{0,2}|\.\d{1,2})$/.test(cleaned) ? Number(cleaned) : null
+  return /^-?(\d+\.?\d{0,2}|\.\d{1,2})$/.test(cleaned) ? Number(cleaned) : null
 }
 
-/** A refund adds to cash and lowers what is owed on a card. */
+/** A positive amount adds to cash and lowers what is owed on a card; a negative one does the reverse. */
 export function balanceAfterRefund(account, refund) {
   const change = account.type === 'cash' ? refund : -refund
   return Math.round((account.balance + change) * 100) / 100

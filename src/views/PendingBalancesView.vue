@@ -129,7 +129,7 @@ onMounted(load)
               <p class="text-2xl font-semibold text-gray-900 dark:text-white">{{ formatMoney(funds) }}</p>
             </div>
             <div v-if="hasRefunds">
-              <p class="text-sm text-gray-500 dark:text-gray-400">After refunds</p>
+              <p class="text-sm text-gray-500 dark:text-gray-400">After adjustments</p>
               <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
                 {{ formatMoney(fundsAfterRefunds) }}
               </p>
@@ -230,7 +230,7 @@ onMounted(load)
             </div>
             <div v-if="account.balance !== null && refundFor(account)">
               <p class="text-sm text-gray-500 dark:text-gray-400">
-                After refunds ({{ balanceKind(account, balanceAfterRefund(account, refundFor(account))) }})
+                After adjustments ({{ balanceKind(account, balanceAfterRefund(account, refundFor(account))) }})
               </p>
               <p class="text-2xl font-semibold text-green-600 dark:text-green-400">
                 {{ formatBalance(account, balanceAfterRefund(account, refundFor(account))) }}
@@ -244,14 +244,15 @@ onMounted(load)
             :for="`refund-${refundKey(account)}`"
             class="text-sm text-gray-600 dark:text-gray-400"
           >
-            Expected refund
+            Adjust Balance
           </label>
           <div class="relative w-40">
+            <!-- Not inputmode="decimal": the iPhone decimal keypad has no minus key -->
             <input
               :id="`refund-${refundKey(account)}`"
               v-model.trim="refunds[refundKey(account)]"
               type="text"
-              inputmode="decimal"
+              inputmode="text"
               autocomplete="off"
               placeholder="0.00"
               class="form-input w-full pr-9"
@@ -261,14 +262,14 @@ onMounted(load)
               v-if="refunds[refundKey(account)]"
               type="button"
               class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-              :aria-label="`Clear expected refund for ${account.name}`"
+              :aria-label="`Clear balance adjustment for ${account.name}`"
               @click="refunds[refundKey(account)] = ''"
             >
               ×
             </button>
           </div>
           <p v-if="refundFor(account) === null" class="text-sm text-red-600 dark:text-red-400">
-            Enter an amount like 25.50.
+            Enter an amount like 25.50 or -25.50.
           </p>
         </div>
 
