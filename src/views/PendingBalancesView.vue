@@ -166,7 +166,7 @@ onMounted(load)
                 {{ formatBalance(account, account.balance) }}
               </p>
               <p v-else class="text-sm text-red-600 dark:text-red-400">
-                Unavailable: the last upload is missing this account's early history.
+                Unavailable: older transactions are missing. Upload your full history once.
               </p>
             </div>
             <div v-if="account.balance !== null && refundFor(account)">
