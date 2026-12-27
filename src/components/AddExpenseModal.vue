@@ -3,6 +3,10 @@ import { reactive, ref, watch } from 'vue'
 import api from '@/api/client'
 
 const open = defineModel('open', { type: Boolean, default: false })
+const props = defineProps({
+  /** YYYY-MM-DD filled in each time the modal opens; leave out to keep the date blank. */
+  defaultDate: { type: String, default: '' },
+})
 const emit = defineEmits(['created'])
 
 const adding = ref(false)
@@ -15,7 +19,9 @@ const newExpense = reactive({
 })
 
 watch(open, (isOpen) => {
-  if (isOpen) addError.value = ''
+  if (!isOpen) return
+  addError.value = ''
+  if (props.defaultDate) newExpense.vnd_frequency_value = props.defaultDate
 })
 
 function close() {

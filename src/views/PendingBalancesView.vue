@@ -18,6 +18,7 @@ import {
   saveDisposable,
   stepDisposable,
 } from '@/utils/currentDisposable'
+import { defaultExpenseDate } from '@/utils/expenseDate'
 import { DAY_OPTIONS, loadDays, saveDays } from '@/utils/pendingBalanceDays'
 
 const summary = ref(null)
@@ -27,6 +28,7 @@ const refunds = ref(loadExpectedRefunds())
 const days = ref(loadDays())
 const disposable = ref(loadDisposable())
 const showAddExpense = ref(false)
+const expenseDate = ref('')
 const expenseMessage = ref('')
 
 watch(refunds, saveExpectedRefunds, { deep: true })
@@ -47,6 +49,7 @@ function isHeb(account) {
 
 function openAddExpense() {
   expenseMessage.value = ''
+  expenseDate.value = defaultExpenseDate()
   showAddExpense.value = true
 }
 
@@ -413,6 +416,10 @@ onMounted(load)
       </section>
     </template>
 
-    <AddExpenseModal v-model:open="showAddExpense" @created="expenseMessage = $event" />
+    <AddExpenseModal
+      v-model:open="showAddExpense"
+      :default-date="expenseDate"
+      @created="expenseMessage = $event"
+    />
   </div>
 </template>
