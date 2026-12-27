@@ -418,6 +418,7 @@ onMounted(load)
 
     <AddExpenseModal
       v-model:open="showAddExpense"
+      default-description="HEB payment comes through"
       :default-date="expenseDate"
       @created="expenseMessage = $event"
     />

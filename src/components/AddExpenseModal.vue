@@ -4,7 +4,9 @@ import api from '@/api/client'
 
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({
-  /** YYYY-MM-DD filled in each time the modal opens; leave out to keep the date blank. */
+  /** Filled in each time the modal opens; leave out to keep the field blank. */
+  defaultDescription: { type: String, default: '' },
+  /** Same, as YYYY-MM-DD. */
   defaultDate: { type: String, default: '' },
 })
 const emit = defineEmits(['created'])
@@ -21,6 +23,7 @@ const newExpense = reactive({
 watch(open, (isOpen) => {
   if (!isOpen) return
   addError.value = ''
+  if (props.defaultDescription) newExpense.vnd_bill = props.defaultDescription
   if (props.defaultDate) newExpense.vnd_frequency_value = props.defaultDate
 })
 
