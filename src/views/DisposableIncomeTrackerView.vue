@@ -30,6 +30,12 @@ const SEARCH_TYPES = [
   { value: 'regex', label: 'Regex' },
 ]
 
+const DATE_RANGE_PRESETS = [
+  { value: 30, label: 'Last 30 days' },
+  { value: 60, label: 'Last 60 days' },
+  { value: 90, label: 'Last 90 days' },
+]
+
 const TRACKER_START_PAYCHECK_DATE_KEY = 'disposableTrackerStartPaycheckDate'
 const TRACKER_END_PAYCHECK_DATE_KEY = 'disposableTrackerEndPaycheckDate'
 const CHART_START_PAYCHECK_DATE_KEY = 'disposableTrackerChartStartPaycheckDate'
@@ -96,6 +102,8 @@ const disposableAccountNumbers = ref([])
 const disposableInstitutionNames = ref([])
 const disposableCategoryNames = ref([])
 
+// Number of days, or '' when the start/end dates are set by hand
+const allTxDatePreset = ref('')
 const allTxStartDate = ref('')
 const allTxEndDate = ref('')
 const allTxCategoryName = ref('')
@@ -116,6 +124,7 @@ const allTxSortDir2 = ref('ASC')
 const transactionCategories = ref([])
 const drilldownTransactions = ref([])
 const drilldownTransactionsAmountTotal = ref(0)
+const txCategoriesDatePreset = ref('')
 const txCategoriesStartDate = ref('')
 const txCategoriesEndDate = ref('')
 const txCategoriesSortBy = ref('title')
@@ -136,6 +145,28 @@ function initDefaultDateRange() {
   txCategoriesStartDate.value = startStr
   allTxEndDate.value = endStr
   allTxStartDate.value = startStr
+  txCategoriesDatePreset.value = ''
+  allTxDatePreset.value = ''
+}
+
+function getLastDaysRange(days) {
+  const end = new Date()
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - days)
+  return { start: formatDateISO(start), end: formatDateISO(end) }
+}
+
+function applyTxCategoriesDatePreset() {
+  if (!txCategoriesDatePreset.value) return
+  const range = getLastDaysRange(txCategoriesDatePreset.value)
+  txCategoriesStartDate.value = range.start
+  txCategoriesEndDate.value = range.end
+}
+
+function applyAllTxDatePreset() {
+  if (!allTxDatePreset.value) return
+  const range = getLastDaysRange(allTxDatePreset.value)
+  allTxStartDate.value = range.start
+  allTxEndDate.value = range.end
 }
 
 function formatDateISO(date) {
@@ -1428,12 +1459,31 @@ onBeforeUnmount(() => {
           <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Category summary filters</h3>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
+              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Date range</label>
+              <select v-model="txCategoriesDatePreset" class="form-input w-full" @change="applyTxCategoriesDatePreset">
+                <option value="">Custom</option>
+                <option v-for="preset in DATE_RANGE_PRESETS" :key="preset.value" :value="preset.value">
+                  {{ preset.label }}
+                </option>
+              </select>
+            </div>
+            <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Start date</label>
-              <input v-model="txCategoriesStartDate" type="date" class="form-input w-full" />
+              <input
+                v-model="txCategoriesStartDate"
+                type="date"
+                class="form-input w-full"
+                @input="txCategoriesDatePreset = ''"
+              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">End date</label>
-              <input v-model="txCategoriesEndDate" type="date" class="form-input w-full" />
+              <input
+                v-model="txCategoriesEndDate"
+                type="date"
+                class="form-input w-full"
+                @input="txCategoriesDatePreset = ''"
+              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Order by</label>
@@ -1541,12 +1591,31 @@ onBeforeUnmount(() => {
           <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">All transactions — filters</h3>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
+              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Date range</label>
+              <select v-model="allTxDatePreset" class="form-input w-full" @change="applyAllTxDatePreset">
+                <option value="">Custom</option>
+                <option v-for="preset in DATE_RANGE_PRESETS" :key="preset.value" :value="preset.value">
+                  {{ preset.label }}
+                </option>
+              </select>
+            </div>
+            <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Start date</label>
-              <input v-model="allTxStartDate" type="date" class="form-input w-full" />
+              <input
+                v-model="allTxStartDate"
+                type="date"
+                class="form-input w-full"
+                @input="allTxDatePreset = ''"
+              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">End date</label>
-              <input v-model="allTxEndDate" type="date" class="form-input w-full" />
+              <input
+                v-model="allTxEndDate"
+                type="date"
+                class="form-input w-full"
+                @input="allTxDatePreset = ''"
+              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Category</label>
