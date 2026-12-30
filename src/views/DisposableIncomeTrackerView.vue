@@ -31,9 +31,9 @@ const SEARCH_TYPES = [
 ]
 
 const DATE_RANGE_PRESETS = [
-  { value: 30, label: 'Last 30 days' },
-  { value: 60, label: 'Last 60 days' },
-  { value: 90, label: 'Last 90 days' },
+  { value: 2, label: 'Last 2 paychecks' },
+  { value: 4, label: 'Last 4 paychecks' },
+  { value: 6, label: 'Last 6 paychecks' },
 ]
 
 const TRACKER_START_PAYCHECK_DATE_KEY = 'disposableTrackerStartPaycheckDate'
@@ -102,7 +102,7 @@ const disposableAccountNumbers = ref([])
 const disposableInstitutionNames = ref([])
 const disposableCategoryNames = ref([])
 
-// Number of days, or '' when the start/end dates are set by hand
+// Number of paychecks, or '' when the start/end dates are set by hand
 const allTxDatePreset = ref('')
 const allTxStartDate = ref('')
 const allTxEndDate = ref('')
@@ -149,22 +149,39 @@ function initDefaultDateRange() {
   allTxDatePreset.value = ''
 }
 
-function getLastDaysRange(days) {
-  const end = new Date()
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - days)
-  return { start: formatDateISO(start), end: formatDateISO(end) }
+// Paycheck periods: 15th → 2nd to last day of the month, or last day of the month → 14th
+function getPaycheckPeriod(date) {
+  const year = date.getFullYear()
+  const month = date.getMonth()
+  const day = date.getDate()
+  const lastDay = new Date(year, month + 1, 0).getDate()
+  if (day >= 15 && day < lastDay) {
+    return { start: new Date(year, month, 15), end: new Date(year, month, lastDay - 1), crossesMonth: false }
+  }
+  const startMonth = day === lastDay ? month : month - 1
+  return { start: new Date(year, startMonth + 1, 0), end: new Date(year, startMonth + 1, 14), crossesMonth: true }
+}
+
+// The current paycheck counts as one of them
+function getLastPaychecksRange(count) {
+  const current = getPaycheckPeriod(new Date())
+  let start = current.start
+  for (let i = 1; i < count; i++) {
+    start = getPaycheckPeriod(new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1)).start
+  }
+  return { start: formatDateISO(start), end: formatDateISO(current.end) }
 }
 
 function applyTxCategoriesDatePreset() {
   if (!txCategoriesDatePreset.value) return
-  const range = getLastDaysRange(txCategoriesDatePreset.value)
+  const range = getLastPaychecksRange(txCategoriesDatePreset.value)
   txCategoriesStartDate.value = range.start
   txCategoriesEndDate.value = range.end
 }
 
 function applyAllTxDatePreset() {
   if (!allTxDatePreset.value) return
-  const range = getLastDaysRange(allTxDatePreset.value)
+  const range = getLastPaychecksRange(allTxDatePreset.value)
   allTxStartDate.value = range.start
   allTxEndDate.value = range.end
 }
@@ -706,18 +723,8 @@ function formatMoney(amount) {
   return Number(amount || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
-// Paycheck periods: 14th → 27th, or 28th → 13th of the next month
-function getPaycheckPeriod(dateIso) {
-  const [year, month, day] = dateIso.split('-').map(Number)
-  if (day >= 14 && day <= 27) {
-    return { start: new Date(year, month - 1, 14), end: new Date(year, month - 1, 27), crossesMonth: false }
-  }
-  const startMonth = day >= 28 ? month - 1 : month - 2
-  return { start: new Date(year, startMonth, 28), end: new Date(year, startMonth + 1, 13), crossesMonth: true }
-}
-
 // Newest first: months, each split into paychecks, each with its transactions.
-// A 28th → 13th paycheck can appear under two months, so it also carries its full total.
+// A paycheck that starts on the last day of a month can appear under two months, so it also carries its full total.
 const drilldownMonths = computed(() => {
   const items = drilldownTransactions.value
     .map((item) => ({ ...item, date: String(item.transaction_date || '').slice(0, 10) }))
@@ -743,7 +750,7 @@ const drilldownMonths = computed(() => {
       months.push(month)
     }
 
-    const period = getPaycheckPeriod(item.date)
+    const period = getPaycheckPeriod(new Date(year, monthNumber - 1, day))
     const paycheckKey = formatDateISO(period.start)
     let paycheck = month.paychecks[month.paychecks.length - 1]
     if (paycheck?.key !== paycheckKey) {
@@ -1636,48 +1643,16 @@ onBeforeUnmount(() => {
             >
               Back
             </button>
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ transactionCategoryName }}</h3>
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ transactionCategoryName }} by month and paycheck
+            </h3>
           </div>
-          <div class="overflow-x-auto overflow-y-auto max-h-[450px]">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-800">
-                <tr>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Category</th>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 w-24">Amount</th>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Date</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                <tr v-if="!drilldownTransactions.length">
-                  <td colspan="3" class="px-3 py-6 text-center text-sm italic text-gray-500">No data for this range</td>
-                </tr>
-                <tr v-for="(item, index) in drilldownTransactions" :key="index">
-                  <td class="px-3 py-2 text-sm break-words">{{ item.name }}</td>
-                  <td class="px-3 py-2 text-sm">${{ item.amount }}</td>
-                  <td class="px-3 py-2 text-sm">{{ item.transaction_date }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="mt-3 flex justify-end border-t border-gray-200 pt-3 dark:border-gray-700">
-            <span class="text-sm font-semibold">
-              Total: ${{ Number(drilldownTransactionsAmountTotal).toFixed(2) }}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="transactionCategoryDrilldownLevel !== 'root'" class="card">
-        <div class="card-body">
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-            {{ transactionCategoryName }} by month and paycheck
-          </h3>
-          <div class="mb-3 mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
             <span class="flex items-center gap-1.5">
-              <span class="h-3 w-3 rounded-sm bg-blue-400"></span>14th – 27th paycheck
+              <span class="h-3 w-3 rounded-sm bg-blue-400"></span>15th – 2nd to last day
             </span>
             <span class="flex items-center gap-1.5">
-              <span class="h-3 w-3 rounded-sm bg-amber-400"></span>28th – 13th paycheck
+              <span class="h-3 w-3 rounded-sm bg-amber-400"></span>Last day – 14th
             </span>
           </div>
           <p v-if="!drilldownMonths.length" class="py-6 text-center text-sm italic text-gray-500">
@@ -1742,6 +1717,40 @@ onBeforeUnmount(() => {
                 </tbody>
               </table>
             </section>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="transactionCategoryDrilldownLevel !== 'root'" class="card">
+        <div class="card-body">
+          <h3 class="mb-3 text-lg font-semibold text-gray-900 dark:text-white">
+            All {{ transactionCategoryName }} transactions
+          </h3>
+          <div class="overflow-x-auto overflow-y-auto max-h-[450px]">
+            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead class="bg-gray-50 dark:bg-gray-800">
+                <tr>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Category</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 w-24">Amount</th>
+                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Date</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                <tr v-if="!drilldownTransactions.length">
+                  <td colspan="3" class="px-3 py-6 text-center text-sm italic text-gray-500">No data for this range</td>
+                </tr>
+                <tr v-for="(item, index) in drilldownTransactions" :key="index">
+                  <td class="px-3 py-2 text-sm break-words">{{ item.name }}</td>
+                  <td class="px-3 py-2 text-sm">${{ item.amount }}</td>
+                  <td class="px-3 py-2 text-sm">{{ item.transaction_date }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mt-3 flex justify-end border-t border-gray-200 pt-3 dark:border-gray-700">
+            <span class="text-sm font-semibold">
+              Total: ${{ Number(drilldownTransactionsAmountTotal).toFixed(2) }}
+            </span>
           </div>
         </div>
       </div>
