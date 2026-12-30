@@ -702,6 +702,87 @@ async function loadTransactionCategories() {
   }
 }
 
+function formatMoney(amount) {
+  return Number(amount || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}
+
+// Paycheck periods: 14th → 27th, or 28th → 13th of the next month
+function getPaycheckPeriod(dateIso) {
+  const [year, month, day] = dateIso.split('-').map(Number)
+  if (day >= 14 && day <= 27) {
+    return { start: new Date(year, month - 1, 14), end: new Date(year, month - 1, 27), crossesMonth: false }
+  }
+  const startMonth = day >= 28 ? month - 1 : month - 2
+  return { start: new Date(year, startMonth, 28), end: new Date(year, startMonth + 1, 13), crossesMonth: true }
+}
+
+// Newest first: months, each split into paychecks, each with its transactions.
+// A 28th → 13th paycheck can appear under two months, so it also carries its full total.
+const drilldownMonths = computed(() => {
+  const items = drilldownTransactions.value
+    .map((item) => ({ ...item, date: String(item.transaction_date || '').slice(0, 10) }))
+    .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+    .sort((a, b) => b.date.localeCompare(a.date))
+
+  const months = []
+  const paycheckTotals = {}
+  for (const item of items) {
+    const amount = Number(item.amount) || 0
+    const [year, monthNumber, day] = item.date.split('-').map(Number)
+
+    const monthKey = item.date.slice(0, 7)
+    let month = months[months.length - 1]
+    if (month?.key !== monthKey) {
+      month = {
+        key: monthKey,
+        label: new Date(year, monthNumber - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        total: 0,
+        count: 0,
+        paychecks: [],
+      }
+      months.push(month)
+    }
+
+    const period = getPaycheckPeriod(item.date)
+    const paycheckKey = formatDateISO(period.start)
+    let paycheck = month.paychecks[month.paychecks.length - 1]
+    if (paycheck?.key !== paycheckKey) {
+      paycheck = {
+        key: paycheckKey,
+        label: `${formatPaycheckDateLabel(period.start)} – ${formatPaycheckDateLabel(period.end)}`,
+        crossesMonth: period.crossesMonth,
+        total: 0,
+        items: [],
+      }
+      month.paychecks.push(paycheck)
+    }
+
+    month.total += amount
+    month.count += 1
+    paycheck.total += amount
+    paycheckTotals[paycheckKey] ??= { total: 0, months: new Set() }
+    paycheckTotals[paycheckKey].total += amount
+    paycheckTotals[paycheckKey].months.add(monthKey)
+    paycheck.items.push({
+      name: item.name,
+      amount,
+      dateLabel: new Date(year, monthNumber - 1, day).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      }),
+    })
+  }
+
+  for (const month of months) {
+    for (const paycheck of month.paychecks) {
+      const { total, months: spanned } = paycheckTotals[paycheck.key]
+      paycheck.fullTotal = spanned.size > 1 ? total : null
+    }
+  }
+  return months
+})
+
 function resetTransactionCategoryDrilldown() {
   transactionCategoryDrilldownLevel.value = 'root'
   transactionCategoryName.value = null
@@ -1582,6 +1663,85 @@ onBeforeUnmount(() => {
             <span class="text-sm font-semibold">
               Total: ${{ Number(drilldownTransactionsAmountTotal).toFixed(2) }}
             </span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="transactionCategoryDrilldownLevel !== 'root'" class="card">
+        <div class="card-body">
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+            {{ transactionCategoryName }} by month and paycheck
+          </h3>
+          <div class="mb-3 mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+            <span class="flex items-center gap-1.5">
+              <span class="h-3 w-3 rounded-sm bg-blue-400"></span>14th – 27th paycheck
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="h-3 w-3 rounded-sm bg-amber-400"></span>28th – 13th paycheck
+            </span>
+          </div>
+          <p v-if="!drilldownMonths.length" class="py-6 text-center text-sm italic text-gray-500">
+            No data for this range
+          </p>
+          <div v-else class="max-h-[600px] space-y-6 overflow-auto">
+            <section
+              v-for="month in drilldownMonths"
+              :key="month.key"
+              class="rounded-lg border border-gray-200 dark:border-gray-700"
+            >
+              <div
+                class="flex items-baseline justify-between gap-3 rounded-t-lg bg-gray-100 px-3 py-2 dark:bg-gray-800"
+              >
+                <h4 class="font-semibold text-gray-900 dark:text-white">
+                  {{ month.label }}
+                  <span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">
+                    {{ month.count }} transaction{{ month.count === 1 ? '' : 's' }}
+                  </span>
+                </h4>
+                <span class="font-semibold tabular-nums text-gray-900 dark:text-white">
+                  {{ formatMoney(month.total) }}
+                </span>
+              </div>
+              <table class="w-full">
+                <thead class="sr-only">
+                  <tr>
+                    <th>Date</th>
+                    <th>Name</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody v-for="paycheck in month.paychecks" :key="paycheck.key">
+                  <tr
+                    class="border-l-4 text-sm"
+                    :class="
+                      paycheck.crossesMonth
+                        ? 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-900/20 dark:text-amber-200'
+                        : 'border-blue-400 bg-blue-50 text-blue-900 dark:bg-blue-900/20 dark:text-blue-200'
+                    "
+                  >
+                    <th colspan="2" scope="rowgroup" class="px-3 py-2 text-left font-medium">
+                      Paycheck {{ paycheck.label }}
+                      <span v-if="paycheck.fullTotal !== null" class="block text-xs font-normal">
+                        {{ formatMoney(paycheck.fullTotal) }} across both months
+                      </span>
+                    </th>
+                    <td class="px-3 py-2 text-right align-top font-medium tabular-nums">
+                      {{ formatMoney(paycheck.total) }}
+                    </td>
+                  </tr>
+                  <tr
+                    v-for="(item, index) in paycheck.items"
+                    :key="index"
+                    class="border-l-4 text-sm text-gray-900 dark:text-gray-100"
+                    :class="paycheck.crossesMonth ? 'border-amber-400' : 'border-blue-400'"
+                  >
+                    <td class="w-32 whitespace-nowrap px-3 py-2">{{ item.dateLabel }}</td>
+                    <td class="break-words px-3 py-2">{{ item.name }}</td>
+                    <td class="w-28 px-3 py-2 text-right tabular-nums">{{ formatMoney(item.amount) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
           </div>
         </div>
       </div>
