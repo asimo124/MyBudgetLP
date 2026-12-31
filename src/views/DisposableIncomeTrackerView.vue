@@ -35,6 +35,7 @@ const DATE_RANGE_PRESETS = [
   { value: 4, label: 'Last 4 paychecks' },
   { value: 6, label: 'Last 6 paychecks' },
 ]
+const DEFAULT_DATE_PRESET = 2
 
 const TRACKER_START_PAYCHECK_DATE_KEY = 'disposableTrackerStartPaycheckDate'
 const TRACKER_END_PAYCHECK_DATE_KEY = 'disposableTrackerEndPaycheckDate'
@@ -136,17 +137,10 @@ const chartRef = ref(null)
 let chartInstance = null
 
 function initDefaultDateRange() {
-  const end = new Date()
-  const start = new Date()
-  start.setMonth(start.getMonth() - 3)
-  const endStr = end.toISOString().split('T')[0]
-  const startStr = start.toISOString().split('T')[0]
-  txCategoriesEndDate.value = endStr
-  txCategoriesStartDate.value = startStr
-  allTxEndDate.value = endStr
-  allTxStartDate.value = startStr
-  txCategoriesDatePreset.value = ''
-  allTxDatePreset.value = ''
+  txCategoriesDatePreset.value = DEFAULT_DATE_PRESET
+  allTxDatePreset.value = DEFAULT_DATE_PRESET
+  applyTxCategoriesDatePreset()
+  applyAllTxDatePreset()
 }
 
 // Paycheck periods: 15th → 2nd to last day of the month, or last day of the month → 14th
