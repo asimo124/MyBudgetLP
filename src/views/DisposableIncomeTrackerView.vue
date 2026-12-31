@@ -797,6 +797,11 @@ function resetTransactionCategoryDrilldown() {
   drilldownTransactionsAmountTotal.value = 0
 }
 
+async function applyTxCategoriesFilters() {
+  resetTransactionCategoryDrilldown()
+  await loadTransactionCategories()
+}
+
 async function drilldownIntoTransactionCategory(category) {
   transactionCategoryDrilldownLevel.value = 'category'
   transactionCategoryName.value = category
@@ -1592,7 +1597,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="btn bg-primary-500 text-white hover:bg-primary-600"
-              @click="loadTransactionCategories"
+              @click="applyTxCategoriesFilters"
             >
               Apply filters
             </button>
@@ -1718,38 +1723,9 @@ onBeforeUnmount(() => {
               </table>
             </section>
           </div>
-        </div>
-      </div>
-
-      <div v-if="transactionCategoryDrilldownLevel !== 'root'" class="card">
-        <div class="card-body">
-          <h3 class="mb-3 text-lg font-semibold text-gray-900 dark:text-white">
-            All {{ transactionCategoryName }} transactions
-          </h3>
-          <div class="overflow-x-auto overflow-y-auto max-h-[450px]">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-800">
-                <tr>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Category</th>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500 w-24">Amount</th>
-                  <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">Date</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                <tr v-if="!drilldownTransactions.length">
-                  <td colspan="3" class="px-3 py-6 text-center text-sm italic text-gray-500">No data for this range</td>
-                </tr>
-                <tr v-for="(item, index) in drilldownTransactions" :key="index">
-                  <td class="px-3 py-2 text-sm break-words">{{ item.name }}</td>
-                  <td class="px-3 py-2 text-sm">${{ item.amount }}</td>
-                  <td class="px-3 py-2 text-sm">{{ item.transaction_date }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
           <div class="mt-3 flex justify-end border-t border-gray-200 pt-3 dark:border-gray-700">
             <span class="text-sm font-semibold">
-              Total: ${{ Number(drilldownTransactionsAmountTotal).toFixed(2) }}
+              Total: {{ formatMoney(drilldownTransactionsAmountTotal) }}
             </span>
           </div>
         </div>
