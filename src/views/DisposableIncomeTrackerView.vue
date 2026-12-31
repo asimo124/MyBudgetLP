@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ApexCharts from 'apexcharts'
 import api from '@/api/client'
 
-const activeTab = ref('tracker')
+const activeTab = ref('transactions')
 const loading = ref(false)
 const mainMsg = ref('')
 const mainError = ref('')
@@ -1170,9 +1170,9 @@ onBeforeUnmount(() => {
       <nav class="-mb-px flex gap-4">
         <button
           v-for="tab in [
+            { id: 'transactions', label: 'Transactions' },
             { id: 'tracker', label: 'Tracker' },
             { id: 'upload', label: 'Upload' },
-            { id: 'transactions', label: 'Transactions' },
             { id: 'saved-searches', label: 'Saved Searches' },
           ]"
           :key="tab.id"
