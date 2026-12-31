@@ -103,10 +103,8 @@ const disposableAccountNumbers = ref([])
 const disposableInstitutionNames = ref([])
 const disposableCategoryNames = ref([])
 
-// Number of paychecks, or '' when the start/end dates are set by hand
-const allTxDatePreset = ref('')
-const allTxStartDate = ref('')
-const allTxEndDate = ref('')
+// Number of paychecks to include
+const allTxDatePreset = ref(DEFAULT_DATE_PRESET)
 const allTxCategoryName = ref('')
 const allTxAccountType = ref('')
 const allTxAccountName = ref('')
@@ -125,9 +123,9 @@ const allTxSortDir2 = ref('ASC')
 const transactionCategories = ref([])
 const drilldownTransactions = ref([])
 const drilldownTransactionsAmountTotal = ref(0)
-const txCategoriesDatePreset = ref('')
-const txCategoriesStartDate = ref('')
-const txCategoriesEndDate = ref('')
+// Paychecks covered by the loaded category, which can differ from an unapplied dropdown choice
+const drilldownPaycheckCount = ref(DEFAULT_DATE_PRESET)
+const txCategoriesDatePreset = ref(DEFAULT_DATE_PRESET)
 const txCategoriesSortBy = ref('title')
 const txCategoriesSortDir = ref('ASC')
 const transactionCategoryDrilldownLevel = ref('root')
@@ -135,13 +133,6 @@ const transactionCategoryName = ref(null)
 
 const chartRef = ref(null)
 let chartInstance = null
-
-function initDefaultDateRange() {
-  txCategoriesDatePreset.value = DEFAULT_DATE_PRESET
-  allTxDatePreset.value = DEFAULT_DATE_PRESET
-  applyTxCategoriesDatePreset()
-  applyAllTxDatePreset()
-}
 
 // Paycheck periods: 15th → 2nd to last day of the month, or last day of the month → 14th
 function getPaycheckPeriod(date) {
@@ -164,20 +155,6 @@ function getLastPaychecksRange(count) {
     start = getPaycheckPeriod(new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1)).start
   }
   return { start: formatDateISO(start), end: formatDateISO(current.end) }
-}
-
-function applyTxCategoriesDatePreset() {
-  if (!txCategoriesDatePreset.value) return
-  const range = getLastPaychecksRange(txCategoriesDatePreset.value)
-  txCategoriesStartDate.value = range.start
-  txCategoriesEndDate.value = range.end
-}
-
-function applyAllTxDatePreset() {
-  if (!allTxDatePreset.value) return
-  const range = getLastPaychecksRange(allTxDatePreset.value)
-  allTxStartDate.value = range.start
-  allTxEndDate.value = range.end
 }
 
 function formatDateISO(date) {
@@ -694,11 +671,12 @@ async function reRunSavedSearches() {
 }
 
 async function loadTransactionCategories() {
+  const range = getLastPaychecksRange(txCategoriesDatePreset.value)
   try {
     const { data } = await api.get('/api/loadTransactionCategories.php', {
       params: {
-        start_date: txCategoriesStartDate.value,
-        end_date: txCategoriesEndDate.value,
+        start_date: range.start,
+        end_date: range.end,
         sort_by: txCategoriesSortBy.value,
         sort_dir: txCategoriesSortDir.value,
       },
@@ -784,6 +762,16 @@ const drilldownMonths = computed(() => {
   return months
 })
 
+// Two paychecks count as a 30-day month, so each paycheck is 15 days
+const drilldownCosts = computed(() => {
+  const perPaycheck = drilldownTransactionsAmountTotal.value / drilldownPaycheckCount.value
+  return [
+    { label: 'Per month', amount: perPaycheck * 2 },
+    { label: 'Per paycheck', amount: perPaycheck },
+    { label: 'Per day', amount: perPaycheck / 15 },
+  ]
+})
+
 function resetTransactionCategoryDrilldown() {
   transactionCategoryDrilldownLevel.value = 'root'
   transactionCategoryName.value = null
@@ -803,12 +791,14 @@ async function drilldownIntoTransactionCategory(category) {
 }
 
 async function loadDrilldownTransactions() {
+  drilldownPaycheckCount.value = txCategoriesDatePreset.value
+  const range = getLastPaychecksRange(drilldownPaycheckCount.value)
   try {
     const { data } = await api.get('/api/loadTransactionDrilldown.php', {
       params: {
         category_name: transactionCategoryName.value,
-        start_date: txCategoriesStartDate.value,
-        end_date: txCategoriesEndDate.value,
+        start_date: range.start,
+        end_date: range.end,
         sort_by: txCategoriesSortBy.value,
         sort_dir: txCategoriesSortDir.value,
       },
@@ -847,7 +837,7 @@ async function loadDisposableFilterOptions() {
 }
 
 function clearAllTxFilters() {
-  initDefaultDateRange()
+  allTxDatePreset.value = DEFAULT_DATE_PRESET
   allTxCategoryName.value = ''
   allTxAccountType.value = ''
   allTxAccountName.value = ''
@@ -866,10 +856,11 @@ function clearAllTxFilters() {
 }
 
 async function loadAllTransactions() {
+  const range = getLastPaychecksRange(allTxDatePreset.value)
   try {
     const params = {
-      start_date: allTxStartDate.value,
-      end_date: allTxEndDate.value,
+      start_date: range.start,
+      end_date: range.end,
       sort_by1: allTxSortBy1.value,
       sort_dir1: allTxSortDir1.value,
       sort_by2: allTxSortBy2.value,
@@ -1112,7 +1103,6 @@ async function initChart() {
 }
 
 onMounted(async () => {
-  initDefaultDateRange()
   generatePaycheckDateOptions()
   initTrackerPaycheckDates()
   initChartPaycheckDates()
@@ -1544,33 +1534,14 @@ onBeforeUnmount(() => {
       <div class="card">
         <div class="card-body space-y-4">
           <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Category summary filters</h3>
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Date range</label>
-              <select v-model="txCategoriesDatePreset" class="form-input w-full" @change="applyTxCategoriesDatePreset">
-                <option value="">Custom</option>
+              <select v-model="txCategoriesDatePreset" class="form-input w-full">
                 <option v-for="preset in DATE_RANGE_PRESETS" :key="preset.value" :value="preset.value">
                   {{ preset.label }}
                 </option>
               </select>
-            </div>
-            <div>
-              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Start date</label>
-              <input
-                v-model="txCategoriesStartDate"
-                type="date"
-                class="form-input w-full"
-                @input="txCategoriesDatePreset = ''"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">End date</label>
-              <input
-                v-model="txCategoriesEndDate"
-                type="date"
-                class="form-input w-full"
-                @input="txCategoriesDatePreset = ''"
-              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Order by</label>
@@ -1646,13 +1617,21 @@ onBeforeUnmount(() => {
               {{ transactionCategoryName }} by month and paycheck
             </h3>
           </div>
-          <div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-            <span class="flex items-center gap-1.5">
-              <span class="h-3 w-3 rounded-sm bg-blue-400"></span>15th – 2nd to last day
-            </span>
-            <span class="flex items-center gap-1.5">
-              <span class="h-3 w-3 rounded-sm bg-amber-400"></span>Last day – 14th
-            </span>
+          <div class="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+              <span class="flex items-center gap-1.5">
+                <span class="h-3 w-3 rounded-sm bg-blue-400"></span>15th – 2nd to last day
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span class="h-3 w-3 rounded-sm bg-amber-400"></span>Last day – 14th
+              </span>
+            </div>
+            <dl class="ml-auto flex gap-6 text-right">
+              <div v-for="cost in drilldownCosts" :key="cost.label">
+                <dt class="text-xs text-gray-500 dark:text-gray-400">{{ cost.label }}</dt>
+                <dd class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ formatMoney(cost.amount) }}</dd>
+              </div>
+            </dl>
           </div>
           <p v-if="!drilldownMonths.length" class="py-6 text-center text-sm italic text-gray-500">
             No data for this range
@@ -1731,30 +1710,11 @@ onBeforeUnmount(() => {
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Date range</label>
-              <select v-model="allTxDatePreset" class="form-input w-full" @change="applyAllTxDatePreset">
-                <option value="">Custom</option>
+              <select v-model="allTxDatePreset" class="form-input w-full">
                 <option v-for="preset in DATE_RANGE_PRESETS" :key="preset.value" :value="preset.value">
                   {{ preset.label }}
                 </option>
               </select>
-            </div>
-            <div>
-              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Start date</label>
-              <input
-                v-model="allTxStartDate"
-                type="date"
-                class="form-input w-full"
-                @input="allTxDatePreset = ''"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">End date</label>
-              <input
-                v-model="allTxEndDate"
-                type="date"
-                class="form-input w-full"
-                @input="allTxDatePreset = ''"
-              />
             </div>
             <div>
               <label class="mb-1 block text-sm text-gray-600 dark:text-gray-400">Category</label>
