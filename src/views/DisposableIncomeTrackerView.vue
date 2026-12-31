@@ -1686,8 +1686,8 @@ onBeforeUnmount(() => {
                 <thead class="sr-only">
                   <tr>
                     <th>Date</th>
-                    <th>Name</th>
                     <th>Amount</th>
+                    <th>Name</th>
                   </tr>
                 </thead>
                 <tbody v-for="paycheck in month.paychecks" :key="paycheck.key">
@@ -1699,15 +1699,15 @@ onBeforeUnmount(() => {
                         : 'border-blue-400 bg-blue-50 text-blue-900 dark:bg-blue-900/20 dark:text-blue-200'
                     "
                   >
-                    <th colspan="2" scope="rowgroup" class="px-3 py-2 text-left font-medium">
-                      Paycheck {{ paycheck.label }}
-                      <span v-if="paycheck.fullTotal !== null" class="block text-xs font-normal">
+                    <th colspan="3" scope="rowgroup" class="px-3 py-2 text-left font-medium">
+                      <div class="flex justify-between gap-3">
+                        <span>Paycheck {{ paycheck.label }}</span>
+                        <span class="tabular-nums">{{ formatMoney(paycheck.total) }}</span>
+                      </div>
+                      <div v-if="paycheck.fullTotal !== null" class="text-xs font-normal">
                         {{ formatMoney(paycheck.fullTotal) }} across both months
-                      </span>
+                      </div>
                     </th>
-                    <td class="px-3 py-2 text-right align-top font-medium tabular-nums">
-                      {{ formatMoney(paycheck.total) }}
-                    </td>
                   </tr>
                   <tr
                     v-for="(item, index) in paycheck.items"
@@ -1715,9 +1715,9 @@ onBeforeUnmount(() => {
                     class="border-l-4 text-sm text-gray-900 dark:text-gray-100"
                     :class="paycheck.crossesMonth ? 'border-amber-400' : 'border-blue-400'"
                   >
-                    <td class="w-32 whitespace-nowrap px-3 py-2">{{ item.dateLabel }}</td>
+                    <td class="w-px whitespace-nowrap py-2 pl-3 pr-1 sm:w-32 sm:pr-3">{{ item.dateLabel }}</td>
+                    <td class="w-px whitespace-nowrap px-3 py-2 text-right tabular-nums sm:w-28">{{ formatMoney(item.amount) }}</td>
                     <td class="break-words px-3 py-2">{{ item.name }}</td>
-                    <td class="w-28 px-3 py-2 text-right tabular-nums">{{ formatMoney(item.amount) }}</td>
                   </tr>
                 </tbody>
               </table>
